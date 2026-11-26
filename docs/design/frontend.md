@@ -366,7 +366,7 @@ See [`auth.md`](auth.md) for the full sequence. The frontend pieces:
   ]);
   ```
 - Submit redirects back to candidates page with a toast.
-- The last control before **Submit** is a name switch (`role="switch"`, "Show my name"), on by default. On, the card reads "Asked by you" and the question carries the asker's name; off sends `isAnonymous: true`, and the card reads "Anonymous to the group". The form mirrors the server's trimming and duplicate-label rules. Server `fieldErrors` map onto form fields.
+- The last control before **Submit** is a name switch (`role="switch"`, "Show my name"), on by default. On, the card reads "Asked by you" and the question carries the asker's name; off sends `isAnonymous: true`, and the card reads "Anonymous to the group" (an anonymous question shows no name to anyone, admins and the submitter included, [`api.md` §6.1](api.md#61-get-groupsgroupidcandidate-questions)). The form mirrors the server's trimming and duplicate-label rules. Server `fieldErrors` map onto form fields.
 
 ### 7.6 SettingsPage
 
