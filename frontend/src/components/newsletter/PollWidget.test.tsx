@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render as rtlRender, screen, within } from "@testing-library/react";
+import { render as rtlRender, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -151,9 +151,10 @@ describe("PollWidget", () => {
       expect(within(row).getAllByText(/^[A-Z]$/)).toHaveLength(5);
       expect(within(row).getByText("+2")).toBeInTheDocument();
 
-      // One vote, one voter who is not in the member list: still shown, by initial.
+      // One vote, one voter who is not in the member list: still shown, by initial, greyed out
+      // once the member list has loaded.
       const single = screen.getByRole("button", { name: "1 vote: Zed" });
-      expect(within(single).getByText("Z")).toHaveClass("bg-inkmuted/25");
+      await waitFor(() => expect(within(single).getByText("Z")).toHaveClass("bg-inkmuted/25"));
       expect(within(single).queryByText(/^\+/)).not.toBeInTheDocument();
     });
 

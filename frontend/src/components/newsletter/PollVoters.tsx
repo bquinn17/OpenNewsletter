@@ -33,8 +33,11 @@ export function PollVoters({ groupId, optionLabel, voters }: Props) {
   const shown = voters.slice(0, MAX_AVATARS);
   const extra = voters.length - shown.length;
   const names = voters.map((v) => v.displayName).join(", ");
+  // Until the member list loads, nobody counts as departed, so no bubble flashes grey.
   const departed = new Set(
-    voters.filter((v) => !group?.members.some((m) => m.userId === v.userId)).map((v) => v.userId),
+    group
+      ? voters.filter((v) => !group.members.some((m) => m.userId === v.userId)).map((v) => v.userId)
+      : [],
   );
 
   return (
@@ -53,7 +56,11 @@ export function PollVoters({ groupId, optionLabel, voters }: Props) {
                 key={voter.userId}
                 name={voter.displayName}
                 colorClassName={
-                  member ? avatarColorClass(member.avatarColor) : DEPARTED_AVATAR_CLASS
+                  member
+                    ? avatarColorClass(member.avatarColor)
+                    : departed.has(voter.userId)
+                      ? DEPARTED_AVATAR_CLASS
+                      : undefined
                 }
                 url={member?.avatarUrl}
                 size="xs"
@@ -72,7 +79,7 @@ export function PollVoters({ groupId, optionLabel, voters }: Props) {
         <VotersDialog
           label={optionLabel}
           voters={voters}
-          departed={group ? departed : new Set()}
+          departed={departed}
           onClose={() => setOpen(false)}
         />
       )}
