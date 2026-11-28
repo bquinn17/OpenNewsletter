@@ -183,6 +183,11 @@ pub struct PollOption {
     pub label: String,
 }
 
+/// Serde default for `anonymous_votes` on rows that predate the field.
+fn default_anonymous_votes() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CandidateQuestion {
     pub question_id: QuestionId,
@@ -194,6 +199,13 @@ pub struct CandidateQuestion {
     pub vote_count: u32,
     pub submitted_by: UserId,
     pub is_anonymous: bool,
+    /// Poll only: `true` means the published edition shows just the totals,
+    /// `false` that it lists who picked each option
+    /// (`docs/design/engagement.md` §3.5). Rows written before this field
+    /// existed have no attribute and read as `true`, because those votes were
+    /// cast under the totals-only promise.
+    #[serde(default = "default_anonymous_votes")]
+    pub anonymous_votes: bool,
     pub submitted_at: Timestamp,
 }
 
@@ -232,6 +244,13 @@ pub struct LockedQuestion {
     #[serde(default)]
     pub submitted_by: Option<UserId>,
     pub is_anonymous: bool,
+    /// Poll only: `true` means the published edition shows just the totals,
+    /// `false` that it lists who picked each option
+    /// (`docs/design/engagement.md` §3.5). Rows written before this field
+    /// existed have no attribute and read as `true`, because those votes were
+    /// cast under the totals-only promise.
+    #[serde(default = "default_anonymous_votes")]
+    pub anonymous_votes: bool,
     pub locked_at: Timestamp,
 }
 
@@ -432,6 +451,7 @@ mod tests {
             vote_count: votes,
             submitted_by: UserId::new("u1"),
             is_anonymous: false,
+            anonymous_votes: false,
             submitted_at: format!("2026-05-{day:02}T00:00:00Z").parse().unwrap(),
         }
     }

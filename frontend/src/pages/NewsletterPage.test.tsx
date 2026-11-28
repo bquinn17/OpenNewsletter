@@ -251,9 +251,10 @@ describe("NewsletterPage", () => {
           askedBy: null,
           isAnonymous: true,
           isStanding: false,
+          anonymousVotes: true,
           options: [
-            { optionId: "a", label: "Option A", voteCount: 3 },
-            { optionId: "b", label: "Option B", voteCount: 1 },
+            { optionId: "a", label: "Option A", voteCount: 3, voters: [] },
+            { optionId: "b", label: "Option B", voteCount: 1, voters: [] },
           ],
           myVoteOptionId: "a",
         },

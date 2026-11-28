@@ -80,6 +80,7 @@ mod tests {
             display_order: 0,
             submitted_by: Some(domain::UserId::new("u1")),
             is_anonymous: false,
+            anonymous_votes: false,
             locked_at: domain::Timestamp::now(),
         }
     }

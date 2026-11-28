@@ -35,6 +35,8 @@ type StoredCandidate = {
   prompt: string;
   pollOptions?: PollOptionResponse[];
   isAnonymous: boolean;
+  /** Polls only. */
+  anonymousVotes?: boolean;
   submitter: AskedBy;
   voteCount: number;
   submittedAt: string;
@@ -228,6 +230,7 @@ function toItem(candidate: StoredCandidate, votedByMe: boolean): CandidateItemRe
     // An anonymous question carries no name for anyone, admins and the submitter included (§6.1).
     askedBy: candidate.isAnonymous ? null : candidate.submitter,
     isAnonymous: candidate.isAnonymous,
+    ...(candidate.kind === "poll" ? { anonymousVotes: candidate.anonymousVotes ?? true } : {}),
     voteCount: candidate.voteCount,
     votedByMe,
     submittedAt: candidate.submittedAt,
@@ -319,6 +322,9 @@ function createCandidate(groupId: string, body: unknown): CandidateItemResponse 
 
   const prompt = validatePrompt(request.prompt);
   const pollOptions = validatePollOptions(request.kind, request.pollOptions);
+  if (request.kind === "text" && request.anonymousVotes) {
+    validationFailed("anonymousVotes", "anonymousVotes is only for kind=poll");
+  }
 
   const candidate: StoredCandidate = {
     questionId: `cq_${nextQuestionId++}`,
@@ -326,6 +332,7 @@ function createCandidate(groupId: string, body: unknown): CandidateItemResponse 
     prompt,
     ...(pollOptions ? { pollOptions } : {}),
     isAnonymous: request.isAnonymous ?? false,
+    ...(request.kind === "poll" ? { anonymousVotes: request.anonymousVotes ?? false } : {}),
     submitter: QUINN,
     voteCount: 0,
     submittedAt: new Date().toISOString(),

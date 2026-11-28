@@ -30,6 +30,7 @@ fn locked_question(
         display_order: 0,
         submitted_by: Some(UserId::new("u1")),
         is_anonymous: false,
+        anonymous_votes: false,
         locked_at: "2026-06-01T00:00:00Z".parse::<Timestamp>().unwrap(),
     }
 }

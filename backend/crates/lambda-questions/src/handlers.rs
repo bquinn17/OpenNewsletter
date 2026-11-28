@@ -11,7 +11,7 @@ use domain::api::{
 };
 use domain::{
     ApiError, ApiErrorCode, CandidateQuestion, CandidateVote, CycleId, GroupId, QuestionId,
-    Timestamp, User, UserId,
+    QuestionKind, Timestamp, User, UserId,
 };
 use persistence::questions::VoteTxError;
 use persistence::{auth, groups, newsletters, questions, users, RepoError};
@@ -112,6 +112,7 @@ pub async fn create_candidate(
 
     let prompt = validation::prompt(&request.prompt)?;
     let poll_options = validation::poll_options(request.kind, request.poll_options.as_deref())?;
+    validation::anonymous_votes(request.kind, request.anonymous_votes)?;
 
     let candidate = CandidateQuestion {
         question_id: QuestionId::generate(),
@@ -123,6 +124,7 @@ pub async fn create_candidate(
         vote_count: 0,
         submitted_by: caller.clone(),
         is_anonymous: request.is_anonymous,
+        anonymous_votes: request.anonymous_votes,
         submitted_at: Timestamp::now(),
     };
 
@@ -571,6 +573,8 @@ async fn to_candidate_item(
         poll_options,
         asked_by,
         is_anonymous: candidate.is_anonymous,
+        anonymous_votes: (candidate.kind == QuestionKind::Poll)
+            .then_some(candidate.anonymous_votes),
         vote_count: candidate.vote_count,
         voted_by_me,
         submitted_at: candidate.submitted_at,

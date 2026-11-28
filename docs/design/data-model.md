@@ -188,6 +188,7 @@ Suggested by users for the next not-yet-opened cycle.
 | `vote_count` | number (denormalized; updated transactionally on vote add/remove) |
 | `submitted_by` | user_id (always recorded; returned to callers ONLY when `is_anonymous=false`) |
 | `is_anonymous` | boolean (submitter's choice at creation; immutable thereafter) |
+| `anonymous_votes` | boolean (polls: whether the published edition hides who picked each option, [`engagement.md` §3.5](engagement.md#35-anonymity); always `false` on text questions; immutable). A missing attribute reads as `true`, so polls created before the flag existed stay anonymous. |
 | `submitted_at` | ISO-8601 |
 
 GSI1 enables "leaderboard for current cycle" reads in O(votes) without a scan.
@@ -250,6 +251,7 @@ A candidate that has been promoted into a specific newsletter, or the edition's 
 | `display_order` | number (admin-controllable; default = vote rank when promoted) |
 | `submitted_by` | user_id (copied from the candidate at promotion; returned to callers ONLY when `is_anonymous=false`). Absent on the standing question, which nobody asked. |
 | `is_anonymous` | boolean (copied from the candidate at promotion; immutable) |
+| `anonymous_votes` | boolean (copied from the candidate at promotion; immutable; `false` on the standing question). Missing reads as `true`, as on the candidate. |
 | `locked_at` | ISO-8601 |
 
 Access patterns:

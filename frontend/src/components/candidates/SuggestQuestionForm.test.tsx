@@ -72,4 +72,58 @@ describe("SuggestQuestionForm", () => {
       expect.objectContaining({ isAnonymous: true }),
     );
   });
+  it("shows the Anonymous votes switch only for polls, off by default", async () => {
+    const user = userEvent.setup();
+    renderForm();
+    expect(screen.queryByRole("switch", { name: "Anonymous votes" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Poll/ }));
+    expect(screen.getByRole("switch", { name: "Anonymous votes" })).not.toBeChecked();
+    expect(screen.getByText("Everyone sees who voted for what.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("switch", { name: "Anonymous votes" }));
+    expect(screen.getByText("Only the totals are shown.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Open/ }));
+    expect(screen.queryByRole("switch", { name: "Anonymous votes" })).not.toBeInTheDocument();
+  });
+
+  it("sends anonymousVotes for a poll, independent of the name switch", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.createCandidate).mockResolvedValue({} as never);
+    renderForm();
+
+    await user.click(screen.getByRole("button", { name: /Poll/ }));
+    await user.type(screen.getByLabelText("Your question"), "Which trail next?");
+    await user.type(screen.getByLabelText("Option 1"), "Mt Si");
+    await user.type(screen.getByLabelText("Option 2"), "Lake 22");
+    await user.click(screen.getByRole("switch", { name: "Anonymous votes" }));
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+
+    await waitFor(() =>
+      expect(api.createCandidate).toHaveBeenCalledWith(
+        "g1",
+        expect.objectContaining({ kind: "poll", isAnonymous: false, anonymousVotes: true }),
+      ),
+    );
+  });
+
+  it("sends anonymousVotes false for a text question even after toggling it on a poll", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.createCandidate).mockResolvedValue({} as never);
+    renderForm();
+
+    await user.click(screen.getByRole("button", { name: /Poll/ }));
+    await user.click(screen.getByRole("switch", { name: "Anonymous votes" }));
+    await user.click(screen.getByRole("button", { name: /Open/ }));
+    await user.type(screen.getByLabelText("Your question"), "Best hike this year?");
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+
+    await waitFor(() =>
+      expect(api.createCandidate).toHaveBeenCalledWith(
+        "g1",
+        expect.objectContaining({ kind: "text", anonymousVotes: false }),
+      ),
+    );
+  });
 });

@@ -277,6 +277,15 @@ The deployed site serves a demo at `/demo`: the normal app on the in-memory mock
 
 **Where.** [`api.md` §6.1](design/api.md#61-get-groupsgroupidcandidate-questions), [`data-model.md` §2.8](design/data-model.md#28-locked-question).
 
+<a id="poll-voters-shown"></a>
+### A published poll shows who voted, unless its suggester made it anonymous
+
+**Decision.** By default, the published edition shows who picked each poll option. The suggester can make a poll anonymous when suggesting it, and then only the totals are shown. The choice is fixed at creation, and polls created before it existed stay anonymous. Voters are never shown while the poll is open. A member who has left the group is still shown, because their vote still counts.
+
+**Why.** In a small group, who picked what is half the fun of a poll. Fixing the flag at creation, and keeping old polls anonymous, means nobody's vote is shown under a rule they didn't vote under. Hiding voters until publish stops people voting along with the crowd.
+
+**Where.** [`engagement.md` §3.5](design/engagement.md#35-anonymity), [`api.md` §5.2](design/api.md#52-get-groupsgroupidnewsletterscycleid).
+
 ---
 
 ## Design review: performance and cost

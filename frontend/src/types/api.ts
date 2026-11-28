@@ -806,6 +806,8 @@ export interface components {
             pollOptions?: components["schemas"]["PollOptionResponse"][];
             askedBy: components["schemas"]["AskedBy"] | null;
             isAnonymous: boolean;
+            /** @description Present exactly when `kind=poll`. Fixed when the poll is suggested. `true` means the published edition shows only the totals; `false` means it shows who picked each option (`docs/design/engagement.md` §3.5). */
+            anonymousVotes?: boolean;
             voteCount: number;
             votedByMe: boolean;
             /** Format: date-time */
@@ -830,6 +832,11 @@ export interface components {
              * @default false
              */
             isAnonymous: boolean;
+            /**
+             * @description Polls only (`true` on a text question is a 422 `VALIDATION_FAILED`). Fixed at creation. When `false`, the published edition shows who picked each option; when `true`, only the totals.
+             * @default false
+             */
+            anonymousVotes: boolean;
         };
         CandidateVoteResponse: {
             questionId: string;
@@ -877,6 +884,8 @@ export interface components {
             /** @description True only for the standing question every cycle carries in addition to its promoted candidates (`docs/design/lifecycle.md` §14). */
             isStanding: boolean;
             pollOptions?: components["schemas"]["PollOptionResponse"][];
+            /** @description Present exactly when `kind=poll`. Fixed when the poll is suggested. `true` means the published edition shows only the totals; `false` means it shows who picked each option (`docs/design/engagement.md` §3.5). */
+            anonymousVotes?: boolean;
             myResponse: components["schemas"]["MyResponseSummary"] | null;
         };
         PublishedImageResponse: {
@@ -940,12 +949,19 @@ export interface components {
             comments: components["schemas"]["CommentResponse"][];
             reactionGroups: components["schemas"]["ReactionGroupResponse"][];
         };
+        /** @description One member who picked a poll option. Carries the name because a member who has left the group is still listed, and is no longer in the group's member list. */
+        PollVoter: {
+            userId: string;
+            displayName: string;
+        };
         PublishedPollOptionResponse: {
             optionId: string;
             label: string;
             voteCount: number;
+            /** @description Who picked this option, sorted by `displayName` (case-insensitive) then `userId`. Always empty when the poll's `anonymousVotes=true`. */
+            voters: components["schemas"]["PollVoter"][];
         };
-        /** @description Exactly one of `answers` (text) / `options`+`myVoteOptionId` (poll) is present, matching `kind`. */
+        /** @description Exactly one of `answers` (text) / `options`+`anonymousVotes`+`myVoteOptionId` (poll) is present, matching `kind`. */
         PublishedQuestionResponse: {
             questionId: string;
             kind: components["schemas"]["QuestionKind"];
@@ -957,6 +973,8 @@ export interface components {
             isStanding: boolean;
             answers?: components["schemas"]["PublishedAnswerResponse"][];
             options?: components["schemas"]["PublishedPollOptionResponse"][];
+            /** @description Present exactly when `kind=poll`. Fixed when the poll is suggested. `true` means the published edition shows only the totals; `false` means it shows who picked each option (`docs/design/engagement.md` §3.5). */
+            anonymousVotes?: boolean;
             myVoteOptionId?: string;
         };
         /** @description Shape depends on `status`. `archived` is a bare 410, not modeled here. */
@@ -2036,14 +2054,31 @@ export interface operations {
                      *             {
                      *               "optionId": "018f2b6b-6c1b-7c3a-9d4e-6f7a8b9c0d1e",
                      *               "label": "Mt Si",
-                     *               "voteCount": 4
+                     *               "voteCount": 1,
+                     *               "voters": [
+                     *                 {
+                     *                   "userId": "018f2b6b-6c1b-7c3a-9d4e-2b3c4d5e6f7a",
+                     *                   "displayName": "Quinn"
+                     *                 }
+                     *               ]
                      *             },
                      *             {
                      *               "optionId": "018f2b6b-6c1b-7c3a-9d4e-7a8b9c0d1e2f",
                      *               "label": "Lake 22",
-                     *               "voteCount": 7
+                     *               "voteCount": 2,
+                     *               "voters": [
+                     *                 {
+                     *                   "userId": "018f2b6b-6c1b-7c3a-9d4e-3c4d5e6f7a8b",
+                     *                   "displayName": "Robin"
+                     *                 },
+                     *                 {
+                     *                   "userId": "018f2b6b-6c1b-7c3a-9d4e-4d5e6f7a8b9c",
+                     *                   "displayName": "Sam"
+                     *                 }
+                     *               ]
                      *             }
                      *           ],
+                     *           "anonymousVotes": false,
                      *           "myVoteOptionId": "018f2b6b-6c1b-7c3a-9d4e-7a8b9c0d1e2f"
                      *         }
                      *       ]
@@ -2150,7 +2185,8 @@ export interface operations {
                  * @example {
                  *       "kind": "text",
                  *       "prompt": "What's your favorite hike of the year?",
-                 *       "isAnonymous": false
+                 *       "isAnonymous": false,
+                 *       "anonymousVotes": false
                  *     }
                  */
                 "application/json": components["schemas"]["CreateCandidateRequest"];

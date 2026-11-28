@@ -407,3 +407,60 @@ async fn promote_candidates_tx_never_bumps_questions_asked_for_the_standing_ques
     assert_eq!(u1_stats.user_id, UserId::new("u1"));
     assert_eq!(u1_stats.questions_asked, 1);
 }
+
+/// Rows written before `anonymousVotes` existed have no attribute and read as
+/// `true`: those votes were cast under the totals-only promise.
+#[tokio::test]
+async fn rows_without_anonymous_votes_read_as_anonymous() {
+    use aws_sdk_dynamodb::types::AttributeValue;
+    use persistence::keys::{attr, candidate_pk, candidate_sk, locked_pk, locked_sk};
+
+    let (_c, repo) = common::make_repo().await;
+    let gid = GroupId::new("gleg");
+    let cycle = CycleId::new("202606");
+
+    let mut candidate = common::candidate("gleg", "202606", "q1", "u1", 0);
+    candidate.anonymous_votes = false;
+    questions::put_candidate(&repo, &candidate).await.unwrap();
+    let mut locked = common::locked_question("gleg", "202606", "q2", "u1");
+    locked.anonymous_votes = false;
+
+    // Rewrite both rows without the attribute, as an old row would be.
+    let mut item: std::collections::HashMap<String, AttributeValue> =
+        serde_dynamo::to_item(&candidate).unwrap();
+    item.remove("anonymous_votes");
+    item.insert(
+        attr::PK.into(),
+        AttributeValue::S(candidate_pk(&gid, &cycle)),
+    );
+    item.insert(
+        attr::SK.into(),
+        AttributeValue::S(candidate_sk(&candidate.question_id)),
+    );
+    let mut locked_item: std::collections::HashMap<String, AttributeValue> =
+        serde_dynamo::to_item(&locked).unwrap();
+    locked_item.remove("anonymous_votes");
+    locked_item.insert(attr::PK.into(), AttributeValue::S(locked_pk(&gid, &cycle)));
+    locked_item.insert(
+        attr::SK.into(),
+        AttributeValue::S(locked_sk(&locked.question_id)),
+    );
+    for it in [item, locked_item] {
+        repo.client
+            .put_item()
+            .table_name(&repo.table)
+            .set_item(Some(it))
+            .send()
+            .await
+            .unwrap();
+    }
+
+    let read = questions::list_candidates(&repo, &gid, &cycle)
+        .await
+        .unwrap();
+    assert!(read[0].anonymous_votes);
+    let read = questions::list_locked_questions(&repo, &gid, &cycle)
+        .await
+        .unwrap();
+    assert!(read[0].anonymous_votes);
+}

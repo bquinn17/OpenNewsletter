@@ -65,6 +65,7 @@ export const OPEN_QUESTIONS: Record<string, OpenQuestionSeed[]> = {
       askedBy: null,
       isAnonymous: true,
       isStanding: false,
+      anonymousVotes: false,
       pollOptions: [
         { optionId: "opt_misi", label: "Mt Si" },
         { optionId: "opt_lake22", label: "Lake 22" },
@@ -108,6 +109,7 @@ export const OPEN_QUESTIONS: Record<string, OpenQuestionSeed[]> = {
       askedBy: null,
       isAnonymous: true,
       isStanding: false,
+      anonymousVotes: true,
       pollOptions: [
         { optionId: "opt_coop", label: "Co-op" },
         { optionId: "opt_party", label: "Party games" },
@@ -330,10 +332,26 @@ const RICH_PUBLISHED_QUESTIONS: PublishedQuestion[] = [
     askedBy: null,
     isAnonymous: true,
     isStanding: false,
+    anonymousVotes: false,
+    // Dev and Jo have left the group, so they're not in its member list but still show.
     options: [
-      { optionId: "opt_misi", label: "Mt Si", voteCount: 3 },
-      { optionId: "opt_lake22", label: "Lake 22", voteCount: 1 },
-      { optionId: "opt_rattlesnake", label: "Rattlesnake Ledge", voteCount: 0 },
+      {
+        optionId: "opt_misi",
+        label: "Mt Si",
+        voteCount: 3,
+        voters: [
+          { userId: "u_ex_dev", displayName: "Dev" },
+          { userId: CALLER_ID, displayName: "Quinn" },
+          { userId: "u_sam", displayName: "Sam" },
+        ],
+      },
+      {
+        optionId: "opt_lake22",
+        label: "Lake 22",
+        voteCount: 1,
+        voters: [{ userId: "u_ex_jo", displayName: "Jo" }],
+      },
+      { optionId: "opt_rattlesnake", label: "Rattlesnake Ledge", voteCount: 0, voters: [] },
     ],
     myVoteOptionId: "opt_misi",
   },
@@ -433,9 +451,10 @@ function simplePublishedQuestions(
       askedBy: null,
       isAnonymous: true,
       isStanding: false,
+      anonymousVotes: true,
       options: [
-        { optionId: "opt_a", label: "The comeback", voteCount: 2 },
-        { optionId: "opt_b", label: "The group photo", voteCount: 1 },
+        { optionId: "opt_a", label: "The comeback", voteCount: 2, voters: [] },
+        { optionId: "opt_b", label: "The group photo", voteCount: 1, voters: [] },
       ],
       myVoteOptionId: "opt_a",
     },

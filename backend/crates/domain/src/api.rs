@@ -417,6 +417,9 @@ pub struct CandidateItemResponse {
     pub poll_options: Option<Vec<PollOptionResponse>>,
     pub asked_by: Option<AskedBy>,
     pub is_anonymous: bool,
+    /// Present exactly when `kind=poll` (`docs/design/engagement.md` §3.5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anonymous_votes: Option<bool>,
     pub vote_count: u32,
     pub voted_by_me: bool,
     pub submitted_at: Timestamp,
@@ -451,6 +454,11 @@ pub struct CreateCandidateRequest {
     /// Defaults to `false` — attributed to the submitter (§6.2).
     #[serde(default)]
     pub is_anonymous: bool,
+    /// Polls only; `true` on a text question is a 400. Defaults to `false`:
+    /// the published edition shows who picked each option
+    /// (`docs/design/engagement.md` §3.5).
+    #[serde(default)]
+    pub anonymous_votes: bool,
 }
 
 /// `POST`/`DELETE .../votes` response (§6.3, §6.4) — both return this same shape.
@@ -519,6 +527,9 @@ pub struct OpenQuestionResponse {
     pub is_standing: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub poll_options: Option<Vec<PollOptionResponse>>,
+    /// Present exactly when `kind=poll` (`docs/design/engagement.md` §3.5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anonymous_votes: Option<bool>,
     pub my_response: Option<MyResponseSummary>,
 }
 
@@ -564,6 +575,17 @@ pub struct PublishedPollOptionResponse {
     pub option_id: PollOptionId,
     pub label: String,
     pub vote_count: u32,
+    /// Who picked this option. Always empty when the poll has
+    /// `anonymousVotes=true` (`docs/design/engagement.md` §3.5).
+    pub voters: Vec<PollVoter>,
+}
+
+/// One member who picked a poll option in a published edition.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PollVoter {
+    pub user_id: UserId,
+    pub display_name: String,
 }
 
 /// One locked question in the `published`-cycle detail view (§5.2). Exactly one
@@ -584,6 +606,9 @@ pub struct PublishedQuestionResponse {
     pub answers: Option<Vec<PublishedAnswerResponse>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub options: Option<Vec<PublishedPollOptionResponse>>,
+    /// Present exactly when `kind=poll` (`docs/design/engagement.md` §3.5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anonymous_votes: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub my_vote_option_id: Option<PollOptionId>,
 }
@@ -1202,6 +1227,7 @@ mod tests {
         let json = serde_json::json!({ "kind": "text", "prompt": "What's your favorite hike?" });
         let parsed: CreateCandidateRequest = serde_json::from_value(json).unwrap();
         assert!(!parsed.is_anonymous);
+        assert!(!parsed.anonymous_votes);
         assert_eq!(parsed.poll_options, None);
     }
 }

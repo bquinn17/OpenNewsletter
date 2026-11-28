@@ -16,12 +16,11 @@ If added:
 
 ## 2. Comments and reactions on poll questions
 
-Poll questions show only tallies, and engagement attaches to text answers only ([`engagement.md` §3](../docs/design/engagement.md#3-polls), [`api.md` §8](../docs/design/api.md#8-engagement-routes-comments--reactions)).
+Poll questions show tallies, and their voters unless the poll is anonymous. Comments and reactions attach to text answers only ([`engagement.md` §3](../docs/design/engagement.md#3-polls), [`api.md` §8](../docs/design/api.md#8-engagement-routes-comments--reactions)).
 
 If added:
 - **Poll-level discussion.** A poll has no per-user answer worth commenting on, so comments and reactions would attach to the *question*. A new partition `GROUP#{g}#NL#{c}#Q#{q}#POLL` would mirror the per-answer comment/reaction rows.
 - **Routes** nested as `…/questions/{questionId}/comments` and `…/questions/{questionId}/reactions/{emoji}`, with the same check order as [`api.md` §8](../docs/design/api.md#8-engagement-routes-comments--reactions) (published, not archived, the question is a poll).
-- **Showing who voted** on a poll is its own idea, §14.
 
 ## 3. Ephemeral per-PR CI stacks
 
@@ -238,7 +237,7 @@ The rule from the leaderboard ([`frontend.md` §7.9](../docs/design/frontend.md#
   - *Chatterbox:* the most comments written.
   - *Best buds:* the pair who comment on each other's answers most.
   - *The group's emoji:* the emoji used most in reactions.
-  - *Closest poll:* the poll with the narrowest margin. Polls are anonymous ([`engagement.md` §3.5](../docs/design/engagement.md#35-anonymity)), so it uses tallies only and names no one.
+  - *Closest poll:* the poll with the narrowest margin. It uses tallies only and names no one, even when the poll showed its voters ([`engagement.md` §3.5](../docs/design/engagement.md#35-anonymity)), so the recap works the same for anonymous polls.
   - Once §5 is built, *Places of the year:* a map of the year's check-ins.
 
 **Personal cards**, only the member themselves sees them: how many editions they answered, their most-reacted answer, the emoji they got most, who reacted to them most, and any award they won. Personal cards don't compare the member to anyone else. "You answered 11 of 12 editions" is fine; "You were 9th" isn't.
@@ -300,7 +299,7 @@ A language model has to write the questions, because they come from free-text an
 
 - **Text answers** published in the chosen period.
 - **Comments** on those answers, leaving out soft-deleted ones. A comment's author is the subject of any question made from it. Comments are sent with the answer they reply to, so the model can tell a fact ("I ran my first marathon last week!") from a joke that only makes sense in the thread.
-- **Not poll votes.** Polls promise aggregate-only tallies ([`engagement.md` §3.5](../docs/design/engagement.md#35-anonymity)), so a question can never say how one member voted. Questions about a poll's group-wide result ("What did most of the group pick for best pizza?") are allowed.
+- **Not anonymous poll votes.** An anonymous poll promises totals only ([`engagement.md` §3.5](../docs/design/engagement.md#35-anonymity)), so a question can never say how one member voted on it. A poll that showed its voters is fair game ("Who picked Lake 22?"). Questions about a poll's group-wide result ("What did most of the group pick for best pizza?") are allowed.
 - **Every current member's posts are used.** There's no opt-out (§9.5).
 - **Question styles**, mixed:
   - *About a member:* "Where did Sam go for their birthday?", with four places as options.
@@ -639,17 +638,3 @@ This is new: every role that exists today ([`entities.rs`](../backend/crates/dom
 - Does a new group need any default `CycleSettings` beyond what `bootstrap_admin.py` already picks, or a way for the requester to set them (cadence, timezone) at request time rather than after approval?
 - Should site admins be notified (push or email) when a request comes in, rather than having to check `/site-admin`?
 - Is a `SiteAdmin` row the right shape, or should this ride on a Cognito group/custom attribute instead, given Cognito already issues the JWT every request carries?
-
-## 14. Poll votes shown by default, with an anonymous option
-
-Today every poll is anonymous: the published edition shows tallies only, and no payload says who picked what ([`engagement.md` §3.5](../docs/design/engagement.md#35-anonymity)). The idea is to flip that default. Each voter's profile bubble shows under the option they picked, and the suggester can make a poll anonymous when they create it.
-
-This is about the answers members pick on a poll question in an edition. It doesn't touch upvotes on candidate questions for the next edition: those stay totals-only (`voteCount` and your own `votedByMe`).
-
-If added:
-- **A switch on the suggest form, for polls only.** "Anonymous votes", off by default. It sits next to the existing switch that hides who asked, and the two are independent: a poll can name its asker and hide its voters, or the other way round. The form's privacy card says which applies ("Everyone sees who voted for what" / "Only the totals are shown").
-- **Fixed at creation.** `CandidateQuestion` gains `anonymous_votes: bool`, copied to `LockedQuestion` at promotion as `is_anonymous` is. It can't change later, so nobody votes under one promise and is shown under another.
-- **Existing polls stay anonymous.** Their rows have no flag, and a missing flag reads as `true`. Those votes were cast under the aggregate-only promise, so they must never be shown.
-- **Voters appear only in the published edition**, never on the open edition, not even after you've voted. By then votes are frozen ([`engagement.md` §3.4](../docs/design/engagement.md#34-vote-lock-at-publish)). While the poll is open, members can't see who picked what, so nobody votes along with the crowd. `PublishedPollOptionResponse` gains `voters`, a list of `{userId, displayName}` sorted by name, and `PublishedQuestionResponse` gains `anonymousVotes`. The server leaves `voters` empty for an anonymous poll, so who voted never leaves the backend.
-- **The bubbles work like answer authors' avatars.** `PollWidget` shows a row of `Avatar`s under each bar, taking the colour and photo from `group.members` and the name from the response, as `AnswerCard` does. Past a few, it collapses to "+N", and a tap opens the full list of names. A voter who has left the group is still shown, because their vote still counts. They aren't in `group.members` any more, so their bubble is their initial in the default colour, with the name the server sent. That's why `voters` carries `displayName` and not just IDs.
-- **Docs to change when it ships:** `engagement.md` §3.5 (votes are anonymous only when the poll says so), `api.md` §5.2 and §6.2, `data-model.md` §2.6 and §2.8, and the year-in-review ideas that assume every poll is anonymous (§8's *Closest poll*) and §9's group quiz, whose "not poll votes" rule then holds only for anonymous polls.
