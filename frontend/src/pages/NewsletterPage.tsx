@@ -357,7 +357,7 @@ function PublishedLayout({
                 </div>
               ) : (
                 <div className="mt-3">
-                  <PollWidget question={q} />
+                  <PollWidget groupId={groupId} question={q} />
                 </div>
               ))}
           </section>

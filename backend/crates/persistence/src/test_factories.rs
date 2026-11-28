@@ -276,6 +276,7 @@ pub fn candidate(
         vote_count: votes,
         submitted_by: UserId::new(submitter),
         is_anonymous: false,
+        anonymous_votes: false,
         submitted_at: utc("2026-05-15T00:00:00Z"),
     }
 }
@@ -306,6 +307,7 @@ pub fn locked_question(
         display_order: 0,
         submitted_by: Some(UserId::new(submitter)),
         is_anonymous: false,
+        anonymous_votes: false,
         locked_at: utc("2026-06-01T00:00:00Z"),
     }
 }
@@ -326,6 +328,7 @@ pub fn standing_locked_question(
         display_order,
         submitted_by: None,
         is_anonymous: false,
+        anonymous_votes: false,
         locked_at: utc("2026-06-01T00:00:00Z"),
     }
 }

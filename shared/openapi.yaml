@@ -563,10 +563,19 @@ paths:
                     options:
                       - optionId: "018f2b6b-6c1b-7c3a-9d4e-6f7a8b9c0d1e"
                         label: "Mt Si"
-                        voteCount: 4
+                        voteCount: 1
+                        voters:
+                          - userId: "018f2b6b-6c1b-7c3a-9d4e-2b3c4d5e6f7a"
+                            displayName: "Quinn"
                       - optionId: "018f2b6b-6c1b-7c3a-9d4e-7a8b9c0d1e2f"
                         label: "Lake 22"
-                        voteCount: 7
+                        voteCount: 2
+                        voters:
+                          - userId: "018f2b6b-6c1b-7c3a-9d4e-3c4d5e6f7a8b"
+                            displayName: "Robin"
+                          - userId: "018f2b6b-6c1b-7c3a-9d4e-4d5e6f7a8b9c"
+                            displayName: "Sam"
+                    anonymousVotes: false
                     myVoteOptionId: "018f2b6b-6c1b-7c3a-9d4e-7a8b9c0d1e2f"
         "403":
           $ref: "#/components/responses/Forbidden"
@@ -643,6 +652,7 @@ paths:
               kind: "text"
               prompt: "What's your favorite hike of the year?"
               isAnonymous: false
+              anonymousVotes: false
       responses:
         "201":
           description: The created candidate. `askedBy` is `null` when `isAnonymous=true`, even for the submitter.
@@ -2491,6 +2501,12 @@ components:
             - type: "null"
         isAnonymous:
           type: boolean
+        anonymousVotes:
+          type: boolean
+          description: >
+            Present exactly when `kind=poll`. Fixed when the poll is suggested.
+            `true` means the published edition shows only the totals; `false`
+            means it shows who picked each option (`docs/design/engagement.md` §3.5).
         voteCount:
           type: integer
         votedByMe:
@@ -2541,6 +2557,13 @@ components:
           type: boolean
           default: false
           description: Fixed at creation; when `true`, `askedBy` is `null` for every caller, admins and the submitter included.
+        anonymousVotes:
+          type: boolean
+          default: false
+          description: >
+            Polls only (`true` on a text question is a 422 `VALIDATION_FAILED`).
+            Fixed at creation. When `false`, the published edition shows who
+            picked each option; when `true`, only the totals.
 
     CandidateVoteResponse:
       type: object
@@ -2655,6 +2678,12 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PollOptionResponse"
+        anonymousVotes:
+          type: boolean
+          description: >
+            Present exactly when `kind=poll`. Fixed when the poll is suggested.
+            `true` means the published edition shows only the totals; `false`
+            means it shows who picked each option (`docs/design/engagement.md` §3.5).
         myResponse:
           oneOf:
             - $ref: "#/components/schemas/MyResponseSummary"
@@ -2805,9 +2834,22 @@ components:
           items:
             $ref: "#/components/schemas/ReactionGroupResponse"
 
+    PollVoter:
+      type: object
+      required: [userId, displayName]
+      description: >
+        One member who picked a poll option. Carries the name because a member
+        who has left the group is still listed, and is no longer in the
+        group's member list.
+      properties:
+        userId:
+          type: string
+        displayName:
+          type: string
+
     PublishedPollOptionResponse:
       type: object
-      required: [optionId, label, voteCount]
+      required: [optionId, label, voteCount, voters]
       properties:
         optionId:
           type: string
@@ -2815,11 +2857,18 @@ components:
           type: string
         voteCount:
           type: integer
+        voters:
+          type: array
+          description: >
+            Who picked this option, sorted by `displayName` (case-insensitive)
+            then `userId`. Always empty when the poll's `anonymousVotes=true`.
+          items:
+            $ref: "#/components/schemas/PollVoter"
 
     PublishedQuestionResponse:
       type: object
       required: [questionId, kind, prompt, displayOrder, askedBy, isAnonymous, isStanding]
-      description: Exactly one of `answers` (text) / `options`+`myVoteOptionId` (poll) is present, matching `kind`.
+      description: Exactly one of `answers` (text) / `options`+`anonymousVotes`+`myVoteOptionId` (poll) is present, matching `kind`.
       properties:
         questionId:
           type: string
@@ -2848,6 +2897,12 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PublishedPollOptionResponse"
+        anonymousVotes:
+          type: boolean
+          description: >
+            Present exactly when `kind=poll`. Fixed when the poll is suggested.
+            `true` means the published edition shows only the totals; `false`
+            means it shows who picked each option (`docs/design/engagement.md` §3.5).
         myVoteOptionId:
           type: string
 

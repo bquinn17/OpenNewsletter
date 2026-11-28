@@ -259,6 +259,7 @@ async fn promote_and_open(
             display_order: idx as u32,
             submitted_by: Some(c.submitted_by),
             is_anonymous: c.is_anonymous,
+            anonymous_votes: c.anonymous_votes,
             locked_at: now,
         })
         .collect();
@@ -275,6 +276,7 @@ async fn promote_and_open(
         display_order: promoted_count as u32,
         submitted_by: None,
         is_anonymous: false,
+        anonymous_votes: false,
         locked_at: now,
     });
 

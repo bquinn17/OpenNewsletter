@@ -5,7 +5,7 @@ use crate::state::AppState;
 use domain::api::{
     AskedBy, CandidateItemResponse, CommentImageResponse, CommentResponse, MyResponseSummary,
     NewsletterDetailResponse, NewsletterListResponse, NewsletterSummary, OpenQuestionResponse,
-    PollOptionResponse, PublishedAnswerResponse, PublishedImageResponse,
+    PollOptionResponse, PollVoter, PublishedAnswerResponse, PublishedImageResponse,
     PublishedPollOptionResponse, PublishedQuestionResponse,
 };
 use domain::{
@@ -193,6 +193,7 @@ async fn open_detail(
         let is_standing = lq.is_standing();
         let asked_by = locked_asked_by(state, &lq, &profiles).await?;
         let poll_options = poll_option_responses(&lq.poll_options);
+        let anonymous_votes = (lq.kind == QuestionKind::Poll).then_some(lq.anonymous_votes);
         let my_response = by_question
             .remove(&lq.question_id)
             .map(|r| MyResponseSummary {
@@ -213,6 +214,7 @@ async fn open_detail(
             is_anonymous: lq.is_anonymous,
             is_standing,
             poll_options,
+            anonymous_votes,
             my_response,
         });
     }
@@ -263,6 +265,11 @@ async fn published_detail(
             image_ids.extend(r.image_media_ids.iter().cloned());
         }
     }
+    for (lq, answers) in locked.iter().zip(&answers_per_question) {
+        if lq.kind == QuestionKind::Poll && !lq.anonymous_votes {
+            user_ids.extend(answers.iter().map(|r| r.user_id.clone()));
+        }
+    }
     let engagement = load_engagement(state, group_id, cycle_id, text_answers).await?;
     for (comments, _) in engagement.values() {
         for c in comments {
@@ -299,7 +306,7 @@ async fn published_detail(
                 .await?
             }
             QuestionKind::Poll => {
-                published_poll_question(caller, lq, asked_by, is_standing, answers)
+                published_poll_question(caller, lq, asked_by, is_standing, answers, &profiles)?
             }
         };
         questions_out.push(question);
@@ -371,8 +378,47 @@ async fn published_text_question(
         is_standing,
         answers: Some(answers_out),
         options: None,
+        anonymous_votes: None,
         my_vote_option_id: None,
     })
+}
+
+/// Who picked each option, for a poll that is not anonymous. Empty for an
+/// anonymous poll, so who voted never leaves the backend
+/// (`docs/design/engagement.md` §3.5).
+fn poll_voters(
+    lq: &LockedQuestion,
+    answers: &[domain::Response],
+    profiles: &HashMap<UserId, User>,
+) -> Result<HashMap<PollOptionId, Vec<PollVoter>>, ApiError> {
+    let mut by_option: HashMap<PollOptionId, Vec<PollVoter>> = HashMap::new();
+    if lq.anonymous_votes {
+        return Ok(by_option);
+    }
+    for r in answers {
+        let Some(option_id) = &r.poll_option_id else {
+            continue;
+        };
+        let voter = profiles
+            .get(&r.user_id)
+            .ok_or_else(|| ApiError::internal("poll vote references a missing user profile"))?;
+        by_option
+            .entry(option_id.clone())
+            .or_default()
+            .push(PollVoter {
+                user_id: r.user_id.clone(),
+                display_name: voter.display_name.clone(),
+            });
+    }
+    for voters in by_option.values_mut() {
+        voters.sort_by(|a, b| {
+            a.display_name
+                .to_lowercase()
+                .cmp(&b.display_name.to_lowercase())
+                .then_with(|| a.user_id.as_str().cmp(b.user_id.as_str()))
+        });
+    }
+    Ok(by_option)
 }
 
 fn published_poll_question(
@@ -381,7 +427,9 @@ fn published_poll_question(
     asked_by: Option<AskedBy>,
     is_standing: bool,
     answers: Vec<domain::Response>,
-) -> PublishedQuestionResponse {
+    profiles: &HashMap<UserId, User>,
+) -> Result<PublishedQuestionResponse, ApiError> {
+    let mut voters = poll_voters(&lq, &answers, profiles)?;
     let mut tallies: HashMap<PollOptionId, u32> = HashMap::new();
     let mut my_vote_option_id = None;
     for r in answers {
@@ -400,15 +448,17 @@ fn published_poll_question(
         .into_iter()
         .map(|o| {
             let vote_count = tallies.get(&o.option_id).copied().unwrap_or(0);
+            let option_voters = voters.remove(&o.option_id).unwrap_or_default();
             PublishedPollOptionResponse {
                 option_id: o.option_id,
                 label: o.label,
                 vote_count,
+                voters: option_voters,
             }
         })
         .collect();
 
-    PublishedQuestionResponse {
+    Ok(PublishedQuestionResponse {
         question_id: lq.question_id,
         kind: lq.kind,
         prompt: lq.prompt,
@@ -418,8 +468,9 @@ fn published_poll_question(
         is_standing,
         answers: None,
         options: Some(options),
+        anonymous_votes: Some(lq.anonymous_votes),
         my_vote_option_id,
-    }
+    })
 }
 
 // ---------- shared helpers ----------
@@ -619,6 +670,8 @@ async fn candidate_item(
         poll_options,
         asked_by,
         is_anonymous: candidate.is_anonymous,
+        anonymous_votes: (candidate.kind == QuestionKind::Poll)
+            .then_some(candidate.anonymous_votes),
         vote_count: candidate.vote_count,
         voted_by_me,
         submitted_at: candidate.submitted_at,

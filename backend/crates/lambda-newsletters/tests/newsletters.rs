@@ -211,6 +211,7 @@ async fn open_detail_shows_only_the_callers_own_draft() {
         display_order: 0,
         submitted_by: Some(UserId::new("u1")),
         is_anonymous: false,
+        anonymous_votes: false,
         locked_at: "2026-06-01T00:00:00Z".parse::<Timestamp>().unwrap(),
     };
     put_locked_question_directly(&repo, &lq).await;
@@ -287,6 +288,7 @@ async fn open_detail_marks_the_standing_question() {
         display_order: 0,
         submitted_by: Some(UserId::new("u1")),
         is_anonymous: false,
+        anonymous_votes: false,
         locked_at: "2026-06-01T00:00:00Z".parse::<Timestamp>().unwrap(),
     };
     let standing = LockedQuestion {
@@ -299,6 +301,7 @@ async fn open_detail_marks_the_standing_question() {
         display_order: 1,
         submitted_by: None,
         is_anonymous: false,
+        anonymous_votes: false,
         locked_at: "2026-06-01T00:00:00Z".parse::<Timestamp>().unwrap(),
     };
     for lq in [&promoted, &standing] {
@@ -361,6 +364,7 @@ async fn published_detail_hydrates_answers_comments_and_reactions() {
         display_order: 0,
         submitted_by: Some(UserId::new("u1")),
         is_anonymous: false,
+        anonymous_votes: false,
         locked_at: "2026-06-01T00:00:00Z".parse::<Timestamp>().unwrap(),
     };
     let poll_lq = LockedQuestion {
@@ -382,6 +386,7 @@ async fn published_detail_hydrates_answers_comments_and_reactions() {
         display_order: 1,
         submitted_by: Some(UserId::new("u2")),
         is_anonymous: true,
+        anonymous_votes: false,
         locked_at: "2026-06-01T00:00:00Z".parse::<Timestamp>().unwrap(),
     };
     for lq in [&text_lq, &poll_lq] {
@@ -525,6 +530,7 @@ async fn published_detail_marks_the_standing_question() {
         display_order: 0,
         submitted_by: None,
         is_anonymous: false,
+        anonymous_votes: false,
         locked_at: "2026-06-01T00:00:00Z".parse::<Timestamp>().unwrap(),
     };
     put_locked_question_directly(&repo, &standing).await;
@@ -671,6 +677,7 @@ async fn published_detail_hydrates_images_and_deleted_comments_across_answers() 
         display_order: 0,
         submitted_by: Some(UserId::new("u1")),
         is_anonymous: false,
+        anonymous_votes: false,
         locked_at: "2026-06-01T00:00:00Z".parse::<Timestamp>().unwrap(),
     };
     let poll_lq = LockedQuestion {
@@ -692,6 +699,7 @@ async fn published_detail_hydrates_images_and_deleted_comments_across_answers() 
         display_order: 1,
         submitted_by: Some(UserId::new("u2")),
         is_anonymous: false,
+        anonymous_votes: false,
         locked_at: "2026-06-01T00:00:00Z".parse::<Timestamp>().unwrap(),
     };
     for lq in [&text_lq, &poll_lq] {
@@ -845,4 +853,219 @@ async fn put_locked_question_directly(repo: &persistence::Repo, lq: &LockedQuest
         .send()
         .await
         .expect("locked question written");
+}
+
+// ---------- poll voters and `anonymousVotes` (`docs/design/engagement.md` §3.5) ----------
+
+fn poll_lq(group: &str, anonymous_votes: bool) -> LockedQuestion {
+    LockedQuestion {
+        question_id: QuestionId::new("qp"),
+        group_id: GroupId::new(group),
+        cycle_id: CycleId::new("202606"),
+        kind: QuestionKind::Poll,
+        prompt: "Best trailhead?".into(),
+        poll_options: Some(vec![
+            PollOption {
+                option_id: PollOptionId::new("opt-north"),
+                label: "North lot".into(),
+            },
+            PollOption {
+                option_id: PollOptionId::new("opt-south"),
+                label: "South lot".into(),
+            },
+        ]),
+        display_order: 0,
+        submitted_by: Some(UserId::new("u1")),
+        is_anonymous: false,
+        anonymous_votes,
+        locked_at: "2026-06-01T00:00:00Z".parse::<Timestamp>().unwrap(),
+    }
+}
+
+fn poll_vote(group: &str, user: &str, option: &str) -> Response {
+    Response {
+        response_id: ResponseId::new(format!("r-{user}")),
+        user_id: UserId::new(user),
+        question_id: QuestionId::new("qp"),
+        group_id: GroupId::new(group),
+        cycle_id: CycleId::new("202606"),
+        kind: QuestionKind::Poll,
+        status: ResponseStatus::Published,
+        body: None,
+        poll_option_id: Some(PollOptionId::new(option)),
+        image_media_ids: Vec::new(),
+        updated_at: "2026-06-03T00:00:00Z".parse::<Timestamp>().unwrap(),
+        published_at: Some("2026-06-03T00:00:00Z".parse::<Timestamp>().unwrap()),
+        reaction_count: 0,
+    }
+}
+
+/// Seeds a group whose members are u1 (admin) and u2; u3 and u4 voted but only
+/// have profiles (they have left the group). Returns the repo.
+async fn seed_poll_edition(
+    group_id: &str,
+    status: domain::NewsletterStatus,
+    anonymous_votes: bool,
+) -> (persistence::test_factories::TestTable, persistence::Repo) {
+    let (c, repo) = common::make_repo().await;
+    let group = common::group(group_id, "u1");
+    common::seed_group_and_membership(&repo, &group, "u1", Role::Admin).await;
+    common::seed_group_and_membership(&repo, &group, "u2", Role::Member).await;
+    for (id, name) in [
+        ("u1", "zed"),
+        ("u2", "Bob"),
+        ("u3", "alice"),
+        ("u4", "Alice"),
+    ] {
+        let mut user = common::user(id);
+        user.display_name = name.into();
+        persistence::users::put_user(&repo, &user).await.unwrap();
+    }
+
+    let mut nl = common::voting_newsletter(group_id, "202606");
+    nl.status = status;
+    if status == domain::NewsletterStatus::Published {
+        nl.published_at = Some("2026-06-05T00:00:00Z".parse::<Timestamp>().unwrap());
+    }
+    nl.locked_question_ids = vec![QuestionId::new("qp")];
+    nl_repo::write_status_transition(&repo, &nl).await.unwrap();
+
+    put_locked_question_directly(&repo, &poll_lq(group_id, anonymous_votes)).await;
+    for (user, option) in [
+        ("u1", "opt-north"),
+        ("u2", "opt-north"),
+        ("u3", "opt-south"),
+        ("u4", "opt-north"),
+    ] {
+        common::put_response(&repo, &poll_vote(group_id, user, option)).await;
+    }
+    (c, repo)
+}
+
+#[tokio::test]
+async fn published_poll_lists_sorted_voters_including_former_members() {
+    let (_c, repo) = seed_poll_edition("gpv1", domain::NewsletterStatus::Published, false).await;
+    let state = state(repo);
+    let detail = handlers::get_newsletter_detail(
+        &state,
+        &UserId::new("u2"),
+        &GroupId::new("gpv1"),
+        &CycleId::new("202606"),
+    )
+    .await
+    .unwrap();
+    let NewsletterDetailResponse::Published { questions, .. } = detail else {
+        panic!("expected Published");
+    };
+    let q = &questions[0];
+    assert_eq!(q.anonymous_votes, Some(false));
+    let options = q.options.as_ref().unwrap();
+    let names = |i: usize| -> Vec<(String, String)> {
+        options[i]
+            .voters
+            .iter()
+            .map(|v| (v.display_name.clone(), v.user_id.as_str().to_owned()))
+            .collect()
+    };
+    assert_eq!(options[0].vote_count, 3);
+    // Case-insensitive name order, then user id: "Alice"(u4), Bob, zed.
+    assert_eq!(
+        names(0),
+        vec![
+            ("Alice".to_owned(), "u4".to_owned()),
+            ("Bob".to_owned(), "u2".to_owned()),
+            ("zed".to_owned(), "u1".to_owned()),
+        ]
+    );
+    // u3 is not a member any more and is still listed with their name.
+    assert_eq!(options[1].vote_count, 1);
+    assert_eq!(names(1), vec![("alice".to_owned(), "u3".to_owned())]);
+}
+
+#[tokio::test]
+async fn published_anonymous_poll_has_totals_but_no_voters() {
+    let (_c, repo) = seed_poll_edition("gpv2", domain::NewsletterStatus::Published, true).await;
+    let state = state(repo);
+    let detail = handlers::get_newsletter_detail(
+        &state,
+        &UserId::new("u2"),
+        &GroupId::new("gpv2"),
+        &CycleId::new("202606"),
+    )
+    .await
+    .unwrap();
+    let NewsletterDetailResponse::Published { questions, .. } = detail else {
+        panic!("expected Published");
+    };
+    let q = &questions[0];
+    assert_eq!(q.anonymous_votes, Some(true));
+    let options = q.options.as_ref().unwrap();
+    assert_eq!(options[0].vote_count, 3);
+    assert_eq!(options[1].vote_count, 1);
+    assert!(options.iter().all(|o| o.voters.is_empty()));
+    assert_eq!(
+        q.my_vote_option_id.as_ref().map(PollOptionId::as_str),
+        Some("opt-north")
+    );
+    // The wire form always carries `voters`, here empty.
+    let json = serde_json::to_value(options[0].clone()).unwrap();
+    assert_eq!(json["voters"], serde_json::json!([]));
+}
+
+#[tokio::test]
+async fn open_poll_shows_anonymous_votes_and_no_voters() {
+    let (_c, repo) = seed_poll_edition("gpv3", domain::NewsletterStatus::Open, false).await;
+    let state = state(repo);
+    let detail = handlers::get_newsletter_detail(
+        &state,
+        &UserId::new("u2"),
+        &GroupId::new("gpv3"),
+        &CycleId::new("202606"),
+    )
+    .await
+    .unwrap();
+    let NewsletterDetailResponse::Open { questions, .. } = detail else {
+        panic!("expected Open");
+    };
+    assert_eq!(questions[0].anonymous_votes, Some(false));
+    let json = serde_json::to_value(&questions[0]).unwrap();
+    assert!(!json.to_string().contains("voters"));
+}
+
+#[tokio::test]
+async fn text_questions_carry_no_anonymous_votes() {
+    let (_c, repo) = common::make_repo().await;
+    let group = common::group("gpv4", "u1");
+    common::seed_group_and_membership(&repo, &group, "u1", Role::Admin).await;
+    persistence::users::put_user(&repo, &common::user("u1"))
+        .await
+        .unwrap();
+    let mut published = common::voting_newsletter("gpv4", "202606");
+    published.status = domain::NewsletterStatus::Published;
+    published.published_at = Some("2026-06-05T00:00:00Z".parse::<Timestamp>().unwrap());
+    published.locked_question_ids = vec![QuestionId::new("qt")];
+    nl_repo::write_status_transition(&repo, &published)
+        .await
+        .unwrap();
+    let mut lq = poll_lq("gpv4", true);
+    lq.question_id = QuestionId::new("qt");
+    lq.kind = QuestionKind::Text;
+    lq.poll_options = None;
+    put_locked_question_directly(&repo, &lq).await;
+
+    let state = state(repo);
+    let detail = handlers::get_newsletter_detail(
+        &state,
+        &UserId::new("u1"),
+        &GroupId::new("gpv4"),
+        &CycleId::new("202606"),
+    )
+    .await
+    .unwrap();
+    let NewsletterDetailResponse::Published { questions, .. } = detail else {
+        panic!("expected Published");
+    };
+    assert_eq!(questions[0].anonymous_votes, None);
+    let json = serde_json::to_value(&questions[0]).unwrap();
+    assert!(json.get("anonymousVotes").is_none());
 }

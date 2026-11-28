@@ -312,7 +312,7 @@ See [`auth.md`](auth.md) for the full sequence. The frontend pieces:
 - Renders one of three layouts:
   - `voting` → redirect to `/g/:g/upcoming` (the candidate UI is the right surface for that state)
   - `open` → list of questions; each row shows: prompt, "your draft" preview if any, status pill (`Not started` / `Draft` / `Published`), CTA → respond. Once the caller has a non-empty draft or answer on every question (`utils/responseProgress.ts#allQuestionsAnswered`), `CompletionCelebration` shows a one-time modal over a confetti burst (`ConfettiBurst`, static under `prefers-reduced-motion`): "You completed the newsletter!", a line that any answer stays editable until the deadline, and **Nice!** to dismiss (Escape too). It shows once per edition per device: the flag `celebrated:{groupId}/{cycleId}` is set in `appStorage` when it opens, and a storage error just means it may show again.
-  - `published` → questions list; each question expandable, showing all answers (with images, comments, reactions). Polls show stacked-bar tally with caller's vote highlighted.
+  - `published` → questions list; each question expandable, showing all answers (with images, comments, reactions). Polls show stacked-bar tally with caller's vote highlighted and, unless the poll is anonymous, voter avatars under each bar ([`engagement.md` §4.4](engagement.md#44-pollwidgettsx)).
 - Notes:
   - Above each prompt, `AskedBy` shows "{name} asked", "Asked anonymously", or "Every edition" for the standing question (`isStanding`, [`lifecycle.md` §14](lifecycle.md#14-the-standing-question)). RespondPage shows the same line.
   - Every date on a group page is rendered in the group's timezone (`useMembership(groupId).timezone` from `/config`, via `utils/dates.ts#formatInZone` / `cycleLabels`), never the viewer's.
@@ -366,7 +366,7 @@ See [`auth.md`](auth.md) for the full sequence. The frontend pieces:
   ]);
   ```
 - Submit redirects back to candidates page with a toast.
-- The last control before **Submit** is a name switch (`role="switch"`, "Show my name"), on by default. On, the card reads "Asked by you" and the question carries the asker's name; off sends `isAnonymous: true`, and the card reads "Anonymous to the group" (an anonymous question shows no name to anyone, admins and the submitter included, [`api.md` §6.1](api.md#61-get-groupsgroupidcandidate-questions)). The form mirrors the server's trimming and duplicate-label rules. Server `fieldErrors` map onto form fields.
+- The last control before **Submit** is a name switch (`role="switch"`, "Show my name"), on by default. On, the card reads "Asked by you" and the question carries the asker's name; off sends `isAnonymous: true`, and the card reads "Anonymous to the group" (an anonymous question shows no name to anyone, admins and the submitter included, [`api.md` §6.1](api.md#61-get-groupsgroupidcandidate-questions)). For a poll, a second switch sits beside it: "Anonymous votes", off by default, which sends `anonymousVotes: true`. The two are independent. The card then adds which rule applies: "Everyone sees who voted for what" or "Only the totals are shown" ([`engagement.md` §3.5](engagement.md#35-anonymity)). The form mirrors the server's trimming and duplicate-label rules. Server `fieldErrors` map onto form fields.
 
 ### 7.6 SettingsPage
 

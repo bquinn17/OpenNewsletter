@@ -95,6 +95,7 @@ describe("SuggestPage", () => {
         kind: "text",
         prompt: "What's your favorite hike?",
         isAnonymous: false,
+        anonymousVotes: false,
       }),
     );
     expect(await screen.findByText("Upcoming page")).toBeInTheDocument();
@@ -126,6 +127,7 @@ describe("SuggestPage", () => {
         kind: "poll",
         prompt: "Which trail next?",
         isAnonymous: false,
+        anonymousVotes: false,
         pollOptions: [{ label: "Mt Si" }, { label: "Lake 22" }],
       }),
     );

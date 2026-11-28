@@ -51,6 +51,7 @@ describe("a page loaded under /demo", () => {
       kind: "text",
       prompt: "Best trail snack?",
       isAnonymous: false,
+      anonymousVotes: false,
     });
     const presign = await api.media.createUpload({
       groupId: "g_trail",

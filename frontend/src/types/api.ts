@@ -807,6 +807,8 @@ export interface components {
             pollOptions?: components["schemas"]["PollOptionResponse"][];
             askedBy: components["schemas"]["AskedBy"] | null;
             isAnonymous: boolean;
+            /** @description Present exactly when `kind=poll`. Fixed when the poll is suggested. `true` means the published edition shows only the totals; `false` means it shows who picked each option (`docs/design/engagement.md` §3.5). */
+            anonymousVotes?: boolean;
             voteCount: number;
             votedByMe: boolean;
             /** Format: date-time */
@@ -831,6 +833,11 @@ export interface components {
              * @default false
              */
             isAnonymous: boolean;
+            /**
+             * @description Polls only (`true` on a text question is a 422 `VALIDATION_FAILED`). Fixed at creation. When `false`, the published edition shows who picked each option; when `true`, only the totals.
+             * @default false
+             */
+            anonymousVotes: boolean;
         };
         CandidateVoteResponse: {
             questionId: string;
@@ -878,6 +885,8 @@ export interface components {
             /** @description True only for the standing question every cycle carries in addition to its promoted candidates (`docs/design/lifecycle.md` §14). */
             isStanding: boolean;
             pollOptions?: components["schemas"]["PollOptionResponse"][];
+            /** @description Present exactly when `kind=poll`. Fixed when the poll is suggested. `true` means the published edition shows only the totals; `false` means it shows who picked each option (`docs/design/engagement.md` §3.5). */
+            anonymousVotes?: boolean;
             myResponse: components["schemas"]["MyResponseSummary"] | null;
         };
         PublishedImageResponse: {
@@ -942,12 +951,19 @@ export interface components {
             comments: components["schemas"]["CommentResponse"][];
             reactionGroups: components["schemas"]["ReactionGroupResponse"][];
         };
+        /** @description One member who picked a poll option. Carries the name because a member who has left the group is still listed, and is no longer in the group's member list. */
+        PollVoter: {
+            userId: string;
+            displayName: string;
+        };
         PublishedPollOptionResponse: {
             optionId: string;
             label: string;
             voteCount: number;
+            /** @description Who picked this option, sorted by `displayName` (case-insensitive) then `userId`. Always empty when the poll's `anonymousVotes=true`. */
+            voters: components["schemas"]["PollVoter"][];
         };
-        /** @description Exactly one of `answers` (text) / `options`+`myVoteOptionId` (poll) is present, matching `kind`. */
+        /** @description Exactly one of `answers` (text) / `options`+`anonymousVotes`+`myVoteOptionId` (poll) is present, matching `kind`. */
         PublishedQuestionResponse: {
             questionId: string;
             kind: components["schemas"]["QuestionKind"];
@@ -959,6 +975,8 @@ export interface components {
             isStanding: boolean;
             answers?: components["schemas"]["PublishedAnswerResponse"][];
             options?: components["schemas"]["PublishedPollOptionResponse"][];
+            /** @description Present exactly when `kind=poll`. Fixed when the poll is suggested. `true` means the published edition shows only the totals; `false` means it shows who picked each option (`docs/design/engagement.md` §3.5). */
+            anonymousVotes?: boolean;
             myVoteOptionId?: string;
         };
         /** @description Shape depends on `status`. `archived` is a bare 410, not modeled here. */

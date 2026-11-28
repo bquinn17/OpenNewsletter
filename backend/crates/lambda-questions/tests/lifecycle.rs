@@ -104,6 +104,7 @@ async fn a_cycle_runs_from_voting_through_open_to_published_and_seeds_the_next_c
                 prompt: prompt.to_owned(),
                 poll_options: None,
                 is_anonymous: false,
+                anonymous_votes: false,
             },
         )
         .await

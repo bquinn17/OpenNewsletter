@@ -30,6 +30,7 @@ const schema = z
       .min(MIN_PROMPT_CHARS, `Add a bit more (at least ${MIN_PROMPT_CHARS} characters)`)
       .max(MAX_PROMPT_CHARS, `${MAX_PROMPT_CHARS} characters max`),
     showName: z.boolean(),
+    anonymousVotes: z.boolean(),
     pollOptions: z.array(
       z.object({ label: z.string().max(MAX_POLL_OPTION_LABEL_CHARS, "80 characters max") }),
     ),
@@ -96,6 +97,7 @@ export function SuggestQuestionForm({ groupId, onSuccess }: Props) {
       kind: "text",
       prompt: "",
       showName: true,
+      anonymousVotes: false,
       pollOptions: [{ label: "" }, { label: "" }],
     },
   });
@@ -104,6 +106,7 @@ export function SuggestQuestionForm({ groupId, onSuccess }: Props) {
   const kind = watch("kind");
   const prompt = watch("prompt") ?? "";
   const isAnonymous = !(watch("showName") ?? true);
+  const votesAnonymous = watch("anonymousVotes") ?? false;
 
   const onSubmit = handleSubmit(async (values) => {
     const isAnonymous = !values.showName;
@@ -112,6 +115,7 @@ export function SuggestQuestionForm({ groupId, onSuccess }: Props) {
         kind: values.kind,
         prompt: values.prompt,
         isAnonymous,
+        anonymousVotes: values.kind === "poll" && values.anonymousVotes,
         ...(values.kind === "poll"
           ? { pollOptions: values.pollOptions.map((o) => ({ label: o.label.trim() })) }
           : {}),
@@ -332,6 +336,56 @@ export function SuggestQuestionForm({ groupId, onSuccess }: Props) {
           </div>
         </label>
       </div>
+
+      {/* Polls only. The switch is on when the published edition shows just the totals. */}
+      {kind === "poll" && (
+        <div className="mt-3 px-5">
+          <label
+            className={clsx(
+              "block flex cursor-pointer gap-3 rounded-3xl border p-4 text-sm transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-coral/30",
+              votesAnonymous
+                ? "border-grape/40 bg-grape/5 text-grape"
+                : "border-line bg-white text-ink",
+            )}
+          >
+            <span className="text-lg">{votesAnonymous ? "🙈" : "🗳️"}</span>
+            <div className="flex-1">
+              <div className="flex items-center justify-between gap-3">
+                <strong>{votesAnonymous ? "Anonymous votes" : "Votes shown by name"}</strong>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-label="Anonymous votes"
+                  className="sr-only"
+                  {...register("anonymousVotes")}
+                />
+                <span className="flex shrink-0 items-center gap-2">
+                  <span className="text-xs font-semibold">{votesAnonymous ? "On" : "Off"}</span>
+                  <span
+                    aria-hidden
+                    className={clsx(
+                      "relative h-6 w-10 shrink-0 rounded-full transition-colors",
+                      votesAnonymous ? "bg-coral" : "bg-line",
+                    )}
+                  >
+                    <span
+                      className={clsx(
+                        "absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform",
+                        votesAnonymous && "translate-x-4",
+                      )}
+                    />
+                  </span>
+                </span>
+              </div>
+              <div className="mt-1 text-xs opacity-90">
+                {votesAnonymous
+                  ? "Only the totals are shown."
+                  : "Everyone sees who voted for what."}
+              </div>
+            </div>
+          </label>
+        </div>
+      )}
 
       <div className="mt-5 px-5">
         <Button type="submit" disabled={!isValid || createCandidate.isPending} className="w-full">

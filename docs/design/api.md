@@ -204,7 +204,7 @@ Returns the full edition. Behavior depends on status:
 
 - `voting` → `{ status: "voting", candidates: [...] }` — see §6 candidate question shape (admin-only fields stripped).
 - `open` → questions list + the caller's own drafts (only). Other users' answers omitted.
-- `published` → questions list with all published answers, comments, and reactions hydrated; poll questions include vote tallies.
+- `published` → questions list with all published answers, comments, and reactions hydrated; poll questions include vote tallies and, unless the poll is anonymous, who picked each option ([`engagement.md` §3.5](engagement.md#35-anonymity)).
 - `archived` → 410 Gone with link header to archive blob (per [`archival.md` §4](archival.md#4-read-path)).
 
 **Read plan for `published`.** The handler reads in a fixed number of concurrent waves rather than per answer, so latency doesn't grow with group size. (An earlier version made about six sequential DynamoDB calls per answer; a 50-member group with image-heavy answers would have exceeded the 10 s Lambda timeout.) The waves are:
@@ -215,11 +215,11 @@ Returns the full edition. Behavior depends on status:
 
 The output is unchanged: question, answer, image and comment order, the skip rules for images that aren't `ready`, `[deleted]` placeholders and poll tallies are all as before.
 
-Response 200 (published): `NewsletterDetailResponse` in `shared/openapi.yaml` (the `published`-status branch), nesting `PublishedQuestionResponse` → `PublishedAnswerResponse` → `CommentResponse`/`ReactionGroupResponse` for text questions, or `PublishedPollOptionResponse` + `myVoteOptionId` for polls. Poll questions carry no top-level comments — comments are always attached to a specific text answer (§8); poll widgets are comment-free in v1.
+Response 200 (published): `NewsletterDetailResponse` in `shared/openapi.yaml` (the `published`-status branch), nesting `PublishedQuestionResponse` → `PublishedAnswerResponse` → `CommentResponse`/`ReactionGroupResponse` for text questions, or `PublishedPollOptionResponse` + `anonymousVotes` + `myVoteOptionId` for polls. Each option's `voters` lists who picked it, as `{userId, displayName}` sorted by name (case-insensitive, then `userId`). It's empty for every option when `anonymousVotes=true`. The names come from the same profile batch as answer authors (wave 4), and a voter who has left the group is still listed. Poll questions carry no top-level comments — comments are always attached to a specific text answer (§8); poll widgets are comment-free in v1.
 
 Image URLs are presigned S3 GET URLs, minted inline by the handler (§9.5); each `displayUrl`/`thumbUrl` is usable as soon as it's returned. See [`media.md` §4](media.md#4-serving-presigned-s3-gets).
 
-**The `open` response shape** is `OpenQuestionResponse` (`shared/openapi.yaml`): each locked question carries `askedBy` redacted per the same anonymity rule as candidates, `isStanding` (true only for the edition's standing question, which has `askedBy: null` and `isAnonymous: false`; [`lifecycle.md` §14](lifecycle.md#14-the-standing-question)), plus `myResponse` — `null` if the caller has no draft yet, else a `MyResponseSummary`.
+**The `open` response shape** is `OpenQuestionResponse` (`shared/openapi.yaml`): each locked question carries `askedBy` redacted per the same anonymity rule as candidates, `isStanding` (true only for the edition's standing question, which has `askedBy: null` and `isAnonymous: false`; [`lifecycle.md` §14](lifecycle.md#14-the-standing-question)), plus `myResponse` — `null` if the caller has no draft yet, else a `MyResponseSummary`. A poll also carries `anonymousVotes`, so members know before they vote whether their name will be shown; the open view never lists voters.
 
 **Admin candidate delete and cycle resolution** (§6.5): the route carries no `cycleId`, but a `CandidateQuestion` row is stored under its cycle's key. `lambda-questions` resolves this by checking, in order: (1) the group's current `voting` cycle's candidate pool — if found there, it's still deletable; (2) the group's current `open` cycle's locked questions — a match there means the candidate was promoted between when the admin loaded the list and when the delete arrived, so it returns `CANDIDATE_PROMOTED`; (3) the `open` cycle's own (unpromoted, leftover) candidate rows, still deletable; otherwise `NOT_FOUND`. A group has at most one cycle in each of those two statuses at a time, so this fully covers the promotion race without needing a `cycleId` on the route.
 
@@ -248,6 +248,8 @@ Response 200: `CandidateListResponse` in `shared/openapi.yaml`.
 Body: `CreateCandidateRequest` in `shared/openapi.yaml` (`pollOptions`, a `CreatePollOptionRequest[]`, is required only for `kind: poll`).
 
 Validation: prompt 5–500 chars. Poll: 2–6 options, each label 1–80 chars after trimming, no duplicate labels (compared case-insensitively, [`engagement.md` §3.3](engagement.md#33-validation)). `isAnonymous` is optional and defaults to `false` (the question will be attributed to the submitter); set to `true` to hide authorship from everyone, admins and the submitter included. The submitter's `userId` is always recorded server-side regardless of `isAnonymous`. The flag is fixed at creation and cannot be changed later.
+
+`anonymousVotes` is optional and defaults to `false`: the published edition will show who picked each option. Set it to `true` to show the totals only ([`engagement.md` §3.5](engagement.md#35-anonymity)). It applies to polls only, and `true` on a text question is a `VALIDATION_FAILED`. Like `isAnonymous`, it's fixed at creation. Every response that carries a poll (`CandidateItemResponse`, `OpenQuestionResponse`, `PublishedQuestionResponse`) includes `anonymousVotes`; text questions omit it.
 
 Response 201: `CandidateItemResponse`. `askedBy` is `null` when `isAnonymous=true`, as on every other read.
 

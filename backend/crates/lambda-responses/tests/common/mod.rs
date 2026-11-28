@@ -134,6 +134,7 @@ pub fn poll_locked_question(
         display_order: 0,
         submitted_by: Some(UserId::new(submitter)),
         is_anonymous: false,
+        anonymous_votes: false,
         locked_at: "2026-06-01T00:00:00Z".parse::<Timestamp>().unwrap(),
     }
 }
