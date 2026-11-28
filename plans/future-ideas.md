@@ -21,7 +21,7 @@ Poll questions show only tallies, and engagement attaches to text answers only (
 If added:
 - **Poll-level discussion.** A poll has no per-user answer worth commenting on, so comments and reactions would attach to the *question*. A new partition `GROUP#{g}#NL#{c}#Q#{q}#POLL` would mirror the per-answer comment/reaction rows.
 - **Routes** nested as `…/questions/{questionId}/comments` and `…/questions/{questionId}/reactions/{emoji}`, with the same check order as [`api.md` §8](../docs/design/api.md#8-engagement-routes-comments--reactions) (published, not archived, the question is a poll).
-- **Optional "show who voted"**, per poll and opted into by the suggester at suggestion time. It's off by default, because [`engagement.md` §3.5](../docs/design/engagement.md#35-anonymity) promises aggregate-only tallies.
+- **Showing who voted** on a poll is its own idea, §14.
 
 ## 3. Ephemeral per-PR CI stacks
 
@@ -612,10 +612,10 @@ Today a `Group` is created only by `scripts/bootstrap_admin.py`, out-of-band ([`
 
 ### 13.1 Requesting a group
 
-- On the Home page, under "Your groups," next to **+ Join with an invite code**, add **+ Create a group**.
+- The entry that ends the header's group switcher menu ([`frontend.md` §4.1](../docs/design/frontend.md#41-shell)) and the one under Settings → Your groups, both **Join with an invite code** today, become **＋ Join or Create a New Group**. Each opens a new page that offers both: paste an invite code (today's `JoinForm`), or request a new group (the form below).
 - The form asks for a group name and a short description. The submitter becomes that group's admin once (and if) it's approved.
 - `POST /groups/requests` (new route, any authenticated user) creates a `GroupRequest` row: `pk=GROUPREQ#{request_id}`, holding `name`, `description`, `requested_by`, `status` (`pending` | `approved` | `rejected`), `created_at` and `decided_at`/`decided_by`. It does **not** create a `Group` row yet — nothing exists for other members to see or join until a site admin approves it.
-- The requester sees their pending request's status on Home in place of the create button, so they can't submit a second one while the first is undecided.
+- The requester sees their pending request's status on that page in place of the request form, so they can't submit a second one while the first is undecided.
 
 ### 13.2 The Site Admin role
 
@@ -639,3 +639,17 @@ This is new: every role that exists today ([`entities.rs`](../backend/crates/dom
 - Does a new group need any default `CycleSettings` beyond what `bootstrap_admin.py` already picks, or a way for the requester to set them (cadence, timezone) at request time rather than after approval?
 - Should site admins be notified (push or email) when a request comes in, rather than having to check `/site-admin`?
 - Is a `SiteAdmin` row the right shape, or should this ride on a Cognito group/custom attribute instead, given Cognito already issues the JWT every request carries?
+
+## 14. Poll votes shown by default, with an anonymous option
+
+Today every poll is anonymous: the published edition shows tallies only, and no payload says who picked what ([`engagement.md` §3.5](../docs/design/engagement.md#35-anonymity)). The idea is to flip that default. Each voter's profile bubble shows under the option they picked, and the suggester can make a poll anonymous when they create it.
+
+This is about the answers members pick on a poll question in an edition. It doesn't touch upvotes on candidate questions for the next edition: those stay totals-only (`voteCount` and your own `votedByMe`).
+
+If added:
+- **A switch on the suggest form, for polls only.** "Anonymous votes", off by default. It sits next to the existing switch that hides who asked, and the two are independent: a poll can name its asker and hide its voters, or the other way round. The form's privacy card says which applies ("Everyone sees who voted for what" / "Only the totals are shown").
+- **Fixed at creation.** `CandidateQuestion` gains `anonymous_votes: bool`, copied to `LockedQuestion` at promotion as `is_anonymous` is. It can't change later, so nobody votes under one promise and is shown under another.
+- **Existing polls stay anonymous.** Their rows have no flag, and a missing flag reads as `true`. Those votes were cast under the aggregate-only promise, so they must never be shown.
+- **Voters appear only in the published edition**, never on the open edition, not even after you've voted. By then votes are frozen ([`engagement.md` §3.4](../docs/design/engagement.md#34-vote-lock-at-publish)). While the poll is open, members can't see who picked what, so nobody votes along with the crowd. `PublishedPollOptionResponse` gains `voters`, a list of `{userId, displayName}` sorted by name, and `PublishedQuestionResponse` gains `anonymousVotes`. The server leaves `voters` empty for an anonymous poll, so who voted never leaves the backend.
+- **The bubbles work like answer authors' avatars.** `PollWidget` shows a row of `Avatar`s under each bar, taking the colour and photo from `group.members` and the name from the response, as `AnswerCard` does. Past a few, it collapses to "+N", and a tap opens the full list of names. A voter who has left the group is still shown, because their vote still counts. They aren't in `group.members` any more, so their bubble is their initial in the default colour, with the name the server sent. That's why `voters` carries `displayName` and not just IDs.
+- **Docs to change when it ships:** `engagement.md` §3.5 (votes are anonymous only when the poll says so), `api.md` §5.2 and §6.2, `data-model.md` §2.6 and §2.8, and the year-in-review ideas that assume every poll is anonymous (§8's *Closest poll*) and §9's group quiz, whose "not poll votes" rule then holds only for anonymous polls.

@@ -540,6 +540,7 @@ paths:
                       avatarColor: "teal"
                       avatarUrl: null
                     isAnonymous: false
+                    isStanding: false
                     answers:
                       - responseId: "018f2b6b-6c1b-7c3a-9d4e-4d5e6f7a8b9c"
                         userId: "018f2b6b-6c1b-7c3a-9d4e-1a2b3c4d5e6f"
@@ -558,6 +559,7 @@ paths:
                     displayOrder: 1
                     askedBy: null
                     isAnonymous: true
+                    isStanding: false
                     options:
                       - optionId: "018f2b6b-6c1b-7c3a-9d4e-6f7a8b9c0d1e"
                         label: "Mt Si"
@@ -643,7 +645,7 @@ paths:
               isAnonymous: false
       responses:
         "201":
-          description: The created candidate, with `askedBy` populated (the submitter always sees their own attribution).
+          description: The created candidate. `askedBy` is `null` when `isAnonymous=true`, even for the submitter.
           content:
             application/json:
               schema:
@@ -2388,8 +2390,8 @@ components:
       type: object
       required: [userId, displayName, avatarColor, avatarUrl]
       description: >
-        `null` (at the call site, not here) when `isAnonymous=true` and the
-        caller is neither the submitter nor a group admin.
+        `null` (at the call site, not here) when `isAnonymous=true`, for every
+        caller: admins and the submitter included.
       properties:
         userId:
           type: string
@@ -2486,7 +2488,7 @@ components:
         isAnonymous:
           type: boolean
           default: false
-          description: Fixed at creation; hides `askedBy` from non-admin members when `true`.
+          description: Fixed at creation; when `true`, `askedBy` is `null` for every caller, admins and the submitter included.
 
     CandidateVoteResponse:
       type: object
@@ -2576,7 +2578,7 @@ components:
 
     OpenQuestionResponse:
       type: object
-      required: [questionId, kind, prompt, displayOrder, askedBy, isAnonymous, myResponse]
+      required: [questionId, kind, prompt, displayOrder, askedBy, isAnonymous, isStanding, myResponse]
       properties:
         questionId:
           type: string
@@ -2592,6 +2594,11 @@ components:
             - type: "null"
         isAnonymous:
           type: boolean
+        isStanding:
+          type: boolean
+          description: >
+            True only for the standing question every cycle carries in
+            addition to its promoted candidates (`docs/design/lifecycle.md` §14).
         pollOptions:
           type: array
           items:
@@ -2757,7 +2764,7 @@ components:
 
     PublishedQuestionResponse:
       type: object
-      required: [questionId, kind, prompt, displayOrder, askedBy, isAnonymous]
+      required: [questionId, kind, prompt, displayOrder, askedBy, isAnonymous, isStanding]
       description: Exactly one of `answers` (text) / `options`+`myVoteOptionId` (poll) is present, matching `kind`.
       properties:
         questionId:
@@ -2774,6 +2781,11 @@ components:
             - type: "null"
         isAnonymous:
           type: boolean
+        isStanding:
+          type: boolean
+          description: >
+            True only for the standing question every cycle carries in
+            addition to its promoted candidates (`docs/design/lifecycle.md` §14).
         answers:
           type: array
           items:
