@@ -10,6 +10,9 @@ type Voter = components["schemas"]["PollVoter"];
 // Avatars shown before the rest collapse into a "+N" chip.
 const MAX_AVATARS = 5;
 
+// A voter who has left the group: a greyed-out bubble with their initial.
+const DEPARTED_AVATAR_CLASS = "bg-inkmuted/25 text-inkmuted";
+
 type Props = {
   groupId: string;
   optionLabel: string;
@@ -19,7 +22,7 @@ type Props = {
 /**
  * Who picked one option of a published, non-anonymous poll (`docs/design/engagement.md` §3.5).
  * Colour and photo come from the group's members, like `AnswerCard`'s author. A voter who has
- * left the group isn't in that list, so they get their initial in the default colour and the
+ * left the group isn't in that list, so their bubble is greyed out, with their initial and the
  * name the server sent. Tapping the row opens the full list of names.
  */
 export function PollVoters({ groupId, optionLabel, voters }: Props) {
@@ -30,6 +33,9 @@ export function PollVoters({ groupId, optionLabel, voters }: Props) {
   const shown = voters.slice(0, MAX_AVATARS);
   const extra = voters.length - shown.length;
   const names = voters.map((v) => v.displayName).join(", ");
+  const departed = new Set(
+    voters.filter((v) => !group?.members.some((m) => m.userId === v.userId)).map((v) => v.userId),
+  );
 
   return (
     <>
@@ -46,7 +52,9 @@ export function PollVoters({ groupId, optionLabel, voters }: Props) {
               <Avatar
                 key={voter.userId}
                 name={voter.displayName}
-                colorClassName={member ? avatarColorClass(member.avatarColor) : undefined}
+                colorClassName={
+                  member ? avatarColorClass(member.avatarColor) : DEPARTED_AVATAR_CLASS
+                }
                 url={member?.avatarUrl}
                 size="xs"
                 ringed
@@ -60,7 +68,14 @@ export function PollVoters({ groupId, optionLabel, voters }: Props) {
           </span>
         )}
       </button>
-      {open && <VotersDialog label={optionLabel} voters={voters} onClose={() => setOpen(false)} />}
+      {open && (
+        <VotersDialog
+          label={optionLabel}
+          voters={voters}
+          departed={group ? departed : new Set()}
+          onClose={() => setOpen(false)}
+        />
+      )}
     </>
   );
 }
@@ -68,10 +83,12 @@ export function PollVoters({ groupId, optionLabel, voters }: Props) {
 function VotersDialog({
   label,
   voters,
+  departed,
   onClose,
 }: {
   label: string;
   voters: Voter[];
+  departed: Set<string>;
   onClose: () => void;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -107,7 +124,12 @@ function VotersDialog({
         <h2 className="font-display text-xl font-bold leading-tight">{label}</h2>
         <ul className="mt-3 max-h-[50vh] space-y-1 overflow-y-auto text-sm">
           {voters.map((voter) => (
-            <li key={voter.userId}>{voter.displayName}</li>
+            <li key={voter.userId}>
+              {voter.displayName}
+              {departed.has(voter.userId) && (
+                <span className="ml-2 text-xs text-inkmuted">Left the group</span>
+              )}
+            </li>
           ))}
         </ul>
         <div className="mt-5 flex justify-end">

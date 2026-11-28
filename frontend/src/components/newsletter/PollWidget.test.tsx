@@ -153,7 +153,7 @@ describe("PollWidget", () => {
 
       // One vote, one voter who is not in the member list: still shown, by initial.
       const single = screen.getByRole("button", { name: "1 vote: Zed" });
-      expect(within(single).getByText("Z")).toBeInTheDocument();
+      expect(within(single).getByText("Z")).toHaveClass("bg-inkmuted/25");
       expect(within(single).queryByText(/^\+/)).not.toBeInTheDocument();
     });
 
@@ -170,6 +170,8 @@ describe("PollWidget", () => {
       await user.click(await screen.findByRole("button", { name: /^7 votes/ }));
       const dialog = screen.getByRole("dialog", { name: "Votes for Mt Si" });
       for (const name of names) expect(within(dialog).getByText(name)).toBeInTheDocument();
+      // u1 and u2 are members; the other five have left.
+      expect(within(dialog).getAllByText("Left the group")).toHaveLength(5);
 
       await user.click(within(dialog).getByRole("button", { name: "Close" }));
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

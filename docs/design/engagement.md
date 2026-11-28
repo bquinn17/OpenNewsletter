@@ -198,7 +198,7 @@ Wallace Falls░░░░░░░░░░  0 (0%)
 
 Bars are pure CSS (no chart library). Caller's pick gets the ring highlight.
 
-While the poll is open, one line under the options states the rule from §3.5: "Votes are shown with names once the edition publishes", or "Anonymous poll: only the totals are shown". When the published poll isn't anonymous, each bar has a row of voter avatars under it. The avatars work like answer authors' (§4.1): colour and photo from the group's member list, name from the response. A voter who has left the group gets their initial in the default colour, with the name the server sent. Past five avatars the row ends in "+N". Tapping the row opens the full list of names for that option.
+While the poll is open, one line under the options states the rule from §3.5: "Votes are shown with names once the edition publishes", or "Anonymous poll: only the totals are shown". When the published poll isn't anonymous, each bar has a row of voter avatars under it. The avatars work like answer authors' (§4.1): colour and photo from the group's member list, name from the response. A voter who has left the group gets a greyed-out bubble with their initial, the name the server sent, and "Left the group" beside it in the names list. Past five avatars the row ends in "+N". Tapping the row opens the full list of names for that option.
 
 ---
 
