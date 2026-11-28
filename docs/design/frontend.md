@@ -184,7 +184,7 @@ Tailwind container choice: stick with `max-w-2xl` on large screens. The "middle 
 
 The palette is a set of fixed hex colors in `theme.extend.colors` in `tailwind.config.ts`: the neutrals (`cream`, `mist`, `surface`, `line`, `ink`, `inkmuted`), the pastels (`lavender`, `blush`, and the `phase.*` edition tints from `utils/phase.ts`) and the accents (`coral`, `peach`, `grape`, `sky`, `mint`, `sun`). Components use these token classes directly, alongside Tailwind's built-in `white`, such as `bg-white` for cards and the page background set on `body` in `styles/tailwind.css`. There are no CSS variables.
 
-The app has a light theme only. Nothing responds to `prefers-color-scheme`, and there are no `dark:` styles. A dark mode with a user toggle is in [`future-ideas.md` §10](../../plans/future-ideas.md#10-dark-mode).
+The app has a light theme only. Nothing responds to `prefers-color-scheme`, and there are no `dark:` styles. A dark mode with a user toggle is in issue [#43](https://github.com/bquinn17/OpenNewsletter/issues/43).
 
 ### 4.3 Typography
 
@@ -399,7 +399,7 @@ Notes:
 
 ### 7.8 JoinPage `/join?code=...`
 
-`/join` is the sign-up flow. Groups are invite-only ([`auth.md`](auth.md)), so signing up means redeeming an invite. Home, `/signin` and `/join` all show the same notice (`components/auth/InviteOnlyNote.tsx`): "Invite only. You can't create an account without an invite code from a group." The backend doesn't enforce this at sign-up: anyone can still sign in with Google or Facebook and get an empty account ([`auth.md` §3.2](auth.md#32-why-this-is-fine)). Enforcing it is [`future-ideas.md` §12](../../plans/future-ideas.md#12-invite-only-accounts-enforced-at-sign-up). A three-step indicator (`components/auth/SignUpSteps.tsx`: Invite code → Sign in → You're in!) shows where a signed-out visitor is.
+`/join` is the sign-up flow. Groups are invite-only ([`auth.md`](auth.md)), so signing up means redeeming an invite. Home, `/signin` and `/join` all show the same notice (`components/auth/InviteOnlyNote.tsx`): "Invite only. You can't create an account without an invite code from a group." The backend doesn't enforce this at sign-up: anyone can still sign in with Google or Facebook and get an empty account ([`auth.md` §3.2](auth.md#32-why-this-is-fine)). Enforcing it is issue [#45](https://github.com/bquinn17/OpenNewsletter/issues/45). A three-step indicator (`components/auth/SignUpSteps.tsx`: Invite code → Sign in → You're in!) shows where a signed-out visitor is.
 
 If unauthenticated with no code: step 1, "Join your group", with the `<JoinForm/>`, the invite-only notice telling them to ask an admin of the group for an invite link, and a **Sign in** link for existing members. Submitting the form navigates to `/join?code=…`.
 
@@ -637,7 +637,7 @@ The public key flows from `GET /config` at runtime (no `.env` needed for the SPA
 
 - Background sync for offline draft saves (Workbox `BackgroundSyncPlugin`). Not built; the current debounced-autosave + localStorage mirror covers tab-crash recovery.
 - Periodic background sync for prefetching open cycles. Not built — browser support is Chrome-only and not worth the complexity.
-- `share_target` manifest entry to receive shared images from other apps. Not built; see [`future-ideas.md`](../../plans/future-ideas.md).
+- `share_target` manifest entry to receive shared images from other apps. Not built; see issue [#37](https://github.com/bquinn17/OpenNewsletter/issues/37).
 
 ---
 
@@ -665,7 +665,7 @@ These fields MUST NOT appear in `frontend/src/types/api.ts` (which mirrors the O
 - Rich text editing beyond markdown.
 - @-mention notifications.
 - Search.
-- Reply comments — design sketch in [`future-ideas.md` §1](../../plans/future-ideas.md#1-reply-comments).
+- Reply comments — design sketch in issue [#34](https://github.com/bquinn17/OpenNewsletter/issues/34).
 - Email digests.
 - Per-user theme override.
 - Multi-account switcher.
