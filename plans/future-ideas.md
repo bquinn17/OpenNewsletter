@@ -16,12 +16,11 @@ If added:
 
 ## 2. Comments and reactions on poll questions
 
-Poll questions show only tallies, and engagement attaches to text answers only ([`engagement.md` §3](../docs/design/engagement.md#3-polls), [`api.md` §8](../docs/design/api.md#8-engagement-routes-comments--reactions)).
+Poll questions show tallies, and their voters unless the poll is anonymous. Comments and reactions attach to text answers only ([`engagement.md` §3](../docs/design/engagement.md#3-polls), [`api.md` §8](../docs/design/api.md#8-engagement-routes-comments--reactions)).
 
 If added:
 - **Poll-level discussion.** A poll has no per-user answer worth commenting on, so comments and reactions would attach to the *question*. A new partition `GROUP#{g}#NL#{c}#Q#{q}#POLL` would mirror the per-answer comment/reaction rows.
 - **Routes** nested as `…/questions/{questionId}/comments` and `…/questions/{questionId}/reactions/{emoji}`, with the same check order as [`api.md` §8](../docs/design/api.md#8-engagement-routes-comments--reactions) (published, not archived, the question is a poll).
-- **Showing who voted** on a poll is built (§18).
 
 ## 3. Ephemeral per-PR CI stacks
 
@@ -51,18 +50,7 @@ Already designed elsewhere, listed here so this file is the one place to look:
 - **"Hype check" banner** and **recurring-question helper text**: [`frontend.md` §14a](../docs/design/frontend.md#14a-client-derived-display-data-not-api-fields).
 - **Markdown formatting toolbar** in the response editor. The editor has Write and Preview tabs only; the gap is tracked in [`PROGRESS.md`](PROGRESS.md) under Known gaps.
 
-## 5. Group leaderboard
-
-A page of light-hearted superlatives for each group: the most-reacted answer, the most editions answered, the longest answering streak, and so on. It's for fun in a small group, so each board shows only the top few values, and members who tie share a place. Only the group's members can see it.
-
-Built. The design now lives in the owning pages: the `MemberStats` row and the counter transactions in [`data-model.md` §2.17](../docs/design/data-model.md#217-memberstats) and §4 #3, #6, #8 and #9, streak settlement in [`lifecycle.md` §5.3](../docs/design/lifecycle.md#53-publishnl), the route in [`api.md` §4.4](../docs/design/api.md#44-get-groupsgroupidleaderboard) and the tab in [`frontend.md` §7.9](../docs/design/frontend.md#79-leaderboard-tab-tableaderboard).
-
-Still open:
-- **A "most places checked into" board**, once check-ins (§6) exist. It needs a `places_checked_in` counter on `MemberStats`, kept by the answer-publish transaction.
-- **Can an admin switch the leaderboard off for their group?** That would be a `Group.leaderboard_enabled` flag.
-- **Archived editions.** Archival ([`archival.md` §5](../docs/design/archival.md#5-forward-compatibility)) prunes old Response rows, and their GSI2 entries go with them. The most-reacted board would then cover only unarchived editions, unless archival snapshots the top answers first.
-
-## 6. Check-ins (places on answers)
+## 5. Check-ins (places on answers)
 
 A member can attach a place to any text answer ("📍 Lucali, Brooklyn"). A question can also be a **check-in question**, such as "Check into a place you really loved visiting this month", whose answers lead with the place. A published check-in question shows its answers' places on a map.
 
@@ -86,9 +74,10 @@ A member can attach a place to any text answer ("📍 Lucali, Brooklyn"). A ques
 
 **Display.**
 - Each answer card shows the place as a chip that opens it in a maps app.
-- A published check-in question shows a map above its answers, with each author's face as the marker. The members map (§7) uses the same map component.
+- A published check-in question shows a map above its answers, with each author's face as the marker. The members map (§6) uses the same map component.
+- The leaderboard ([`frontend.md` §7.9](../docs/design/frontend.md#79-leaderboard-tab-tableaderboard)) gains a **Most places checked into** board. It needs a `places_checked_in` counter on `MemberStats` ([`data-model.md` §2.17](../docs/design/data-model.md#217-memberstats)), kept by the answer-publish transaction.
 
-**Map rendering** (shared with §7) is the main open decision:
+**Map rendering** (shared with §6) is the main open decision:
 - **Tile source.** The browser fetches tiles itself, so tile traffic never reaches Lambda and the idle-backend principle holds. Options are Amazon Location Maps, with an API key limited to the app's origin and created in CDK, or a hosted tile provider. Either way:
   - The provider's origin is added to the CSP's `img-src`/`connect-src` ([`frontend.md` §12.1](../docs/design/frontend.md#121-content-security-policy)).
   - The map carries the provider's attribution.
@@ -98,30 +87,30 @@ A member can attach a place to any text answer ("📍 Lucali, Brooklyn"). A ques
 
 **Privacy.** Only the group can see a place, the same as the answer it's attached to. Uploaded photos already lose their GPS metadata during processing ([`media.md` §5.1](../docs/design/media.md#51-trigger-configuration)), so the only places an answer can carry are ones the member chose.
 
-## 7. Member map and profile fields
+## 6. Member map and profile fields
 
 A map view of the group that puts each member's face on their current city, plus the profile fields it needs.
 
-The members list it builds on is done: Home's Members tab ([`frontend.md` §7.1](../docs/design/frontend.md#71-homepage-), §16 below). It reads `members` from `GET /groups/{groupId}`, so the map needs no new group route either.
+The members list it builds on is done: Home's Members tab ([`frontend.md` §7.1](../docs/design/frontend.md#71-homepage-)). It reads `members` from `GET /groups/{groupId}`, so the map needs no new group route either.
 
-**Current city** is a profile field, set in Settings → Profile with the place search from §6, limited to cities and towns. It's "where I live now", not a birthplace — Facebook separately offers a birthplace permission (`user_hometown`) that this feature doesn't use, to avoid the glossary collision.
+**Current city** is a profile field, set in Settings → Profile with the place search from §5, limited to cities and towns. It's "where I live now", not a birthplace — Facebook separately offers a birthplace permission (`user_hometown`) that this feature doesn't use, to avoid the glossary collision.
 - `User.current_city` holds `{ name, lat, lng, provider_place_id }`, or is absent.
 - **City-level only.** The search returns only cities and towns, and the stored point is the town's centre, so the map never shows a street.
 - **Opt-in.** It's unset by default. Because it lives on the User row, every group the member belongs to sees it, and the Settings copy says so. Hiding it from a single group could come later if someone asks.
 - **API.** `PATCH /me` accepts `currentCity`, and `null` clears it. `UserResponse` and `MemberResponse` gain it. Both are new fields, so this is an expand-only change.
 
-**Birthday** is a second profile field, also set in Settings → Profile and shown only on the member's own profile card (not on the members list or map — a group's superlatives already avoid singling anyone out, §5).
+**Birthday** is a second profile field, also set in Settings → Profile and shown only on the member's own profile card (not on the members list or map — a group's superlatives already avoid singling anyone out, as the leaderboard ([`frontend.md` §7.9](../docs/design/frontend.md#79-leaderboard-tab-tableaderboard)) does).
 - `User.birthday` holds `{ month, day, year }`, with `year` optional — Facebook's own `birthday` field comes back in `MM/DD/YYYY`, `MM/DD` or just `YYYY` depending on the person's Facebook privacy settings, and manual entry should accept the same three shapes rather than forcing a year nobody asked for.
 - No age math anywhere in v1 (no "turns 34" banner, no sort-by-age). That can come later as its own decision once there's a reason for it.
 - **API.** `PATCH /me` accepts `birthday` or `null`. `UserResponse` gains it; `MemberResponse` doesn't, since it's visible only to the member themselves.
 
-**Map view.** Home's Members tab gets a List | Map toggle that uses the map component from §6.
+**Map view.** Home's Members tab gets a List | Map toggle that uses the map component from §5.
 - Markers are the members' avatars: the presigned `avatarUrl`, or the colored initial when there isn't one.
 - Members from the same town share one marker, which spreads out into their faces when tapped. A group has at most about 50 members, so it doesn't need a clustering library.
 - The map zooms to fit all the markers. Members without a current city are listed below it.
 - Avatar URLs are presigned and expire. Markers should go through `useMediaRetry`, the retry policy `MediaImage` and `Avatar` use, rather than plain `<img>` tags ([`media.md` §4.4](../docs/design/media.md#44-spa-usage)).
 
-### 7.1 Importing current city, birthday and profile picture from Facebook
+### 6.1 Importing current city, birthday and profile picture from Facebook
 
 Today Facebook sign-in maps only `email` and `name` ([`auth_stack.py`](../infra/opennewsletter/auth_stack.py), `scopes=["public_profile", "email"]`). Filling in current city and birthday from Facebook, where the person has them set and shares them, saves a step; either field can still be entered or changed by hand regardless of where it came from, same as the existing avatar.
 
@@ -131,17 +120,17 @@ Today Facebook sign-in maps only `email` and `name` ([`auth_stack.py`](../infra/
 - **When it runs.** Once, right after a Facebook sign-up creates the `User` row, gated on each field being empty — it never overwrites a value the person already set (by hand or from an earlier import), and it never re-runs on a later Facebook sign-in. A Google-only member, or someone who declined these permissions in the Facebook consent screen, just sees empty fields to fill in by hand, same as today.
 - **Failure is silent.** A missing permission, a Graph API miss, or a failed picture download all just leave the field empty — sign-up never fails or stalls because an optional profile field couldn't be imported.
 
-New glossary terms when §5–§7 are built: *Check-in*, *Current city*, *Leaderboard* ([`overview.md` §5](../docs/overview.md#5-glossary-use-these-terms-exactly)).
+New glossary terms when §5–§6 are built: *Check-in*, *Current city* ([`overview.md` §5](../docs/overview.md#5-glossary-use-these-terms-exactly)).
 
-## 8. Voice clips on answers and comments
+## 7. Voice clips on answers and comments
 
 A member records a short voice clip in the app, or picks an audio file, and attaches it to a text answer or a comment. Readers play it inline. It's for the answers that are easier said than typed: a story, a laugh, a song you can't stop humming.
 
 **Limits** (new constants in `backend/crates/shared/src/config.rs`): up to 3 clips per text answer and 1 per comment. Each clip is at most 2 minutes (`MAX_AUDIO_SECONDS = 120`) and 25 MB as uploaded (`MAX_AUDIO_BYTES`), which is enough for a 2-minute WAV picked from Files. A caption is optional and capped at 140 characters, the same as an image caption.
 
-### 8.1 Recording UX
+### 7.1 Recording UX
 
-- **Entry point.** Two items in the "+" attach menu (§10), in both the response editor and the comment composer. **Record a voice clip** starts the recorder below. **Upload audio** opens an `<input type="file" accept="audio/*">`, so a voice memo exported to Files works on iOS. If `MediaRecorder` or `getUserMedia` is missing, the menu hides **Record a voice clip** and keeps **Upload audio**.
+- **Entry point.** Two items in the "+" attach menu ([`frontend.md` §18.1](../docs/design/frontend.md#181-attachmenu)), in both the response editor and the comment composer. **Record a voice clip** starts the recorder below. **Upload audio** opens an `<input type="file" accept="audio/*">`, so a voice memo exported to Files works on iOS. If `MediaRecorder` or `getUserMedia` is missing, the menu hides **Record a voice clip** and keeps **Upload audio**.
 - **Permission is asked on the first tap only.** If it's denied, an inline note says: "Microphone is blocked. Allow it in your browser settings, or upload a recording instead," with the upload link.
 - **While recording**, a recorder bar replaces the composer's attachment row:
   - a pulsing red dot and the elapsed time against the cap ("0:42 / 2:00"); the timer turns coral in the last 15 seconds
@@ -157,7 +146,7 @@ A member records a short voice clip in the app, or picks an audio file, and atta
   The upload starts the moment recording stops, and the card shows the same uploading → processing → ready/failed states as an image tile ([`media.md` §3.3](../docs/design/media.md#33-frontend-uploader-imageuploadertsx)), with **Retry** on failure. Publishing follows the same rule as images: a clip joins the draft once it's `ready`.
 - **Not losing a clip.** The recorded `Blob` stays in memory until its upload succeeds. Leaving the page with a clip that hasn't uploaded asks first. The draft mirror ([`frontend.md` §8.3](../docs/design/frontend.md#83-offline--failure)) doesn't hold audio, because it's too big for `localStorage`. An IndexedDB stash could come later.
 
-### 8.2 Playback UX
+### 7.2 Playback UX
 
 A `VoiceClip` component goes in `AnswerCard`, below the body and above the gallery, and in `CommentList`, below the comment's text.
 
@@ -172,7 +161,7 @@ A `VoiceClip` component goes in `AnswerCard`, below the body and above the galle
 - **Accessibility.** The waveform is a `role="slider"` with `aria-valuetext` ("12 seconds of 1 minute 4"). Space toggles play and ←/→ seek 5 seconds. The label is "Voice clip from Alex, 1 minute 4 seconds", followed by the caption when there is one.
 - **An expired URL** fires the `<audio>` `error` event, which goes through `useMediaRetry` exactly as an image's load error does ([`media.md` §4.4](../docs/design/media.md#44-spa-usage)). Offline, a clip that isn't cached shows a disabled play button: "Available when you're back online."
 
-### 8.3 Storage and processing
+### 7.3 Storage and processing
 
 It's the image pipeline ([`media.md` §3](../docs/design/media.md#3-upload-flow-browser--s3)) with an audio processor in place of the image one: a presigned PUT straight to the originals bucket, an S3 trigger, a processed copy, and presigned GETs inline in API responses. Lambda is never on the bytes' path.
 
@@ -224,238 +213,21 @@ It's the image pipeline ([`media.md` §3](../docs/design/media.md#3-upload-flow-
 - Should the cap differ between answers (2 minutes) and comments (perhaps 1 minute)?
 - iOS: test the mic permission in an installed (standalone) PWA on a real device. It has re-prompted every session in some iOS versions.
 
-## 9. GIFs from GIPHY
-
-A **GIF** item in the "+" attach menu (§10) of the response editor and the comment composer opens an embedded GIPHY search, much like Slack's. The chosen GIF renders inline in the answer or comment.
-
-### 9.1 Picker UX
-
-- **Layout.** On desktop the picker is a popover anchored to the button, about 360×420 px. On mobile it's a bottom sheet covering about 70% of the screen.
-```
- ┌──────────────────────────────────┐
- │ [ tent fail               ] (🔍) │
- │ lol · yes · wow · thank you      │
- │ ┌────┐ ┌────┐ ┌────┐             │
- │ │    │ │    │ │    │  …          │
- │ └────┘ └────┘ └────┘             │
- │          [ More GIFs ]           │
- │               Powered by GIPHY   │
- └──────────────────────────────────┘
-```
-
-- **Contents.**
-  - A search field ("Search GIPHY") with focus, and a **search button** (a magnifying-glass icon, `aria-label="Search GIPHY"`) beside it.
-  - Opening the picker shows no Trending grid, because opening it shouldn't cost an API call (§9.3). Instead a row of suggestion chips ("lol", "yes", "wow", "thank you", "celebrate") is hard-coded in the app.
-  - The grid has 2 columns on mobile and 3 on desktop. It uses GIPHY's `fixed_width` MP4 rendition, muted and looping. Under `prefers-reduced-motion` it shows the `_still` rendition instead.
-  - Each search asks for 50 results, GIPHY's maximum, so most picks need no second page. A **More GIFs** button under the grid fetches the next 50. Scrolling to the bottom doesn't fetch anything by itself.
-  - A **"Powered by GIPHY"** mark sits at the bottom of the picker. GIPHY's terms require it.
-- **A search is sent only when the member asks for it.** That means pressing the search button, pressing Enter in the field, or tapping a suggestion chip. Typing never sends a request: there's no search-as-you-type and no debounce.
-  - The button is disabled while the field is blank.
-  - A query already searched while the picker is open is shown again from memory, without a request.
-- **States.**
-  - Before a search: the chips and "Search for a GIF".
-  - Searching: a spinner in place of the grid, and the button disabled until the request returns.
-  - No results: "No GIFs for 'tent fail'".
-  - Offline: "You're offline. GIF search needs a connection."
-  - Any other error: "Couldn't reach GIPHY" with a Retry button.
-  - The rate limit: §9.4.
-- **Picking.** Tap a GIF and the sheet closes.
-  - In an answer, the GIF goes in at the cursor.
-  - In a comment, it shows as a preview chip with ✕ above the send button.
-  - Optionally, as in Slack, typing `/gif tent fail` in the comment box opens the picker with "tent fail" filled in. The search is still sent only when the member presses the search button or Enter.
-- **Keyboard.** Arrow keys move through the grid, Enter picks and Esc closes. Each tile's `alt` is GIPHY's title.
-- **Display.** A `GiphyEmbed` component renders `<video autoplay loop muted playsinline>`, which is smaller than a `.gif`. Its aspect ratio is reserved from the returned dimensions so nothing shifts.
-  - In answers it's capped at the content width. In comments it's the 200 px `fixed_width`.
-  - Under reduced motion it shows the still frame with a play button. A tap pauses or plays it.
-  - A small "GIPHY" badge sits in the corner.
-
-### 9.2 Storage: a markdown token, no backend change
-
-- **The token.** A pick is stored in the body as `![title](giphy:{gifId})`, mirroring `image:{id}` ([`media.md` §7](../docs/design/media.md#7-image-references-in-markdown)). Answers allow up to 5 GIFs and comments 1. The editor enforces the cap, and the renderer draws no more than it.
-- **No backend change.** The token is ordinary body text, so no route or row changes:
-  - The comment "body or image" rule is met, because the token is non-whitespace text.
-  - So is the auto-publish "non-empty" rule.
-  - The ~40-character token counts toward the body limits.
-- **Renderer.**
-  - `urlTransform` and the `rehype-sanitize` schema allow the `giphy:` scheme ([`frontend.md` §9](../docs/design/frontend.md#9-renderers), [`engagement.md` §5](../docs/design/engagement.md#5-sanitization)).
-  - Comments keep `allowImages={false}` for everything except `giphy:`.
-  - A `gifId` must match `^[A-Za-z0-9]+$` before it's looked up. Anything else renders nothing.
-- **Resolving at render.** The page collects every GIF ID it shows, in answers and comments, and makes one batched `GET https://api.giphy.com/v1/gifs?ids=…` (GIPHY's Get GIFs by ID). The returned media URLs are used unmodified.
-  - It's one call per page, however many GIFs the page has. A page with no GIFs makes none.
-  - The result is kept only in the React Query memory cache, with `staleTime: Infinity`, so going back to a page in the same session costs nothing. It isn't persisted, and the service worker doesn't cache GIF media, because GIPHY's terms forbid it (§9.3).
-  - A new comment's GIF is merged into the cached result from the search result it was picked from, so posting one doesn't trigger another lookup.
-  - An ID GIPHY no longer returns renders as "GIF unavailable". A lookup that hits the rate limit is covered in §9.4.
-- **Rating.** Search sends `rating=pg-13`. A token typed by hand can name any GIF, so the renderer also hides a resolved GIF whose `rating` is above `pg-13`.
-- **Old clients.** An older release doesn't know `giphy:` and renders the token's title as a link. Ship the renderer first and the picker in a later release.
-
-### 9.3 Frontend only, on a beta key
-
-Everything GIPHY-related happens in the browser. The backend never calls GIPHY, and no Lambda, route or S3 object is involved. GIPHY's API terms require this anyway: every API call and media load must come straight from the client. They forbid:
-- proxying API calls or media through a server
-- caching API responses or media URLs, or storing copies of GIPHY's media
-- modifying the returned URLs
-- reordering or filtering search results, or mixing them with another provider's
-
-So this can't follow the place-search pattern (§6, a Lambda proxy) or the image pattern (re-hosting in S3). The consequences:
-
-- **The idle-backend principle holds trivially.** Nothing runs on our side, and GIPHY doesn't charge for beta keys.
-- **The API key ships in the bundle** as `VITE_GIPHY_API_KEY`, one per environment. GIPHY keys are designed to be public, so the risk is someone using up the quota, not a breach.
-- **A free beta key is enough; no production key.** A beta key allows 100 calls an hour, counted per key and shared by everyone using the app. GIPHY's docs say that "for most applications a rate limited beta key is sufficient."
-  - **Calls are made only by explicit actions** (§9.1, §9.2):
-    - opening the picker costs nothing
-    - typing costs nothing
-    - each press of the search button, Enter, a chip or **More GIFs** costs one call, and a query repeated while the picker is open is free
-    - a page view costs at most one lookup, and none on return visits in the same session
-  - **Budget.** At about two searches per GIF picked, 100 calls an hour is enough for a handful of small groups. The tightest hour is just after an edition publishes, when push brings every member in at once.
-  - **Hitting the limit loses nothing.** The token is in the body, so a GIF that can't load now loads later, and §9.4 tells members what's happening. Watch usage on GIPHY's developer dashboard.
-  - **If 429s ever become routine,** the first lever is a second beta key used only for the display lookups. GIPHY's docs advise a separate key per section of an app, so searching and reading would stop competing for one quota. Applying for a production key would come after that.
-- **No other provider.** Tenor isn't a fallback: Google shut its API down on 2026-06-30.
-- **Privacy is the real trade-off.** Every reader's browser contacts GIPHY when a GIF renders, and searches go to GIPHY too. It needs an owner decision before it's built (§9.5).
-- **No analytics pings.** GIPHY's responses carry `onload`/`onclick`/`onsent` URLs, but its [Action Register docs](https://developers.giphy.com/docs/api/endpoint/action-register/) present them as optional, there to "improve your users' search results". The client doesn't fire them and doesn't fetch a `random_id`, because they'd link a member's device to every device that views the GIF they posted (§9.5). Revisit only if a production-key application ever requires them.
-- **Offline**, GIFs don't render, because the service worker isn't allowed to cache them. They show their title in a placeholder.
-- **CSP** ([`frontend.md` §12.1](../docs/design/frontend.md#121-content-security-policy)):
-  - `connect-src` gains `https://api.giphy.com` and GIPHY's analytics host.
-  - `img-src` and `media-src` gain `https://*.giphy.com`, because media comes from several `mediaN.giphy.com` hosts. The wildcard is scoped to GIPHY's domain.
-- **Mock and demo.** A mock GIPHY client returns a few local GIFs from `public/demo-media/`. The demo must make no GIPHY calls, and the Playwright `demo` project's off-site-request check already enforces that ([`frontend.md` §17](../docs/design/frontend.md#17-demo-mode)).
-
-### 9.4 When the rate limit is hit
-
-A `429` from GIPHY means the app's shared hourly allowance is used up. Members should see that plainly: it isn't their fault, it isn't a bug, and nothing they wrote is lost.
-
-- **One shared cooldown.** A small in-memory store (`giphyLimit`) records when a `429` happened, whether from a search or a display lookup. Every GIPHY call checks it first, so while it's set nothing is sent.
-  - It lasts 10 minutes, with a countdown. GIPHY doesn't document when its hourly window resets.
-  - A `429` after it ends starts it again.
-  - It isn't persisted. A reload clears it, and costs at most one more rejected request.
-- **In the picker.** A banner replaces the "Search for a GIF" prompt, or sits above the results already shown:
-
-  > **GIF limit reached.** GIPHY lets this app make a limited number of requests each hour, shared by everyone using it. Try again in 9 minutes.
-
-  - The search button, chips and **More GIFs** stay disabled while the countdown runs, and the button's tooltip repeats the time left.
-  - GIFs from an earlier search stay on screen and can still be picked, because picking one doesn't call GIPHY.
-  - When the countdown ends, the banner goes and the controls come back. There's no automatic retry, because the member hasn't asked for a search.
-- **In the "+" menu (§10).** The GIF item stays enabled, so earlier results can still be opened. Its subtitle changes from "Search GIPHY" to "GIF limit reached · try again in 9 min".
-- **In posts.** A GIF whose display lookup was rate-limited shows a placeholder card in place of the GIF:
-  - it's 4:3, because the real size isn't known without the lookup
-  - it shows the GIF's title from the token, and the line "GIF limit reached — it'll load later."
-  - a **Load GIF** button is disabled during the countdown, then retries the page's whole batched lookup in one call
-- **Distinct from other failures.** Offline and other GIPHY errors keep their own copy (§9.1). Only a `429` mentions the limit.
-- **Tests:**
-  - a `429` from search shows the banner and disables the controls
-  - a `429` from either side blocks the other
-  - placeholders render with the title
-  - the countdown re-enables the controls without sending a request
-
-### 9.5 Privacy
-
-GIFs would be the first feature where something a member posts makes other members' browsers contact a third party. Today the only third party is Google Fonts, which learns that someone opened the app but nothing about what they read ([`frontend.md` §12.1](../docs/design/frontend.md#121-content-security-policy)). [`frontend.md` §8.4](../docs/design/frontend.md#84-image-uploads-in-editor) renders a remote `![](https://…)` as a link precisely so that an answer can't make readers' browsers call a host the author chose. A GIF does exactly that, through one fixed host. That's why GIFs need an owner decision, recorded in [`decisions.md`](../docs/decisions.md), before they're built.
-
-**What GIPHY receives.**
-- **From a member searching:** the search text, their IP address, user agent and the time, and the app's API key and origin. Every API call is a CORS request, so the browser always sends `Origin: https://betterloop.site`.
-- **From every reader of a page with a GIF**, whether or not they've ever used the picker: the IDs of every GIF on that page (the batched lookup, §9.2), their IP, user agent and the time, plus one media request per GIF to GIPHY's media hosts.
-- **Never:** names, email addresses, the group's name, question or answer text, comments, or anything else from the body. A token carries only the GIF's ID and GIPHY's own title.
-
-**What GIPHY could work out.** Each request says little; together they say more.
-- **Who knows whom.** The same few GIF IDs get looked up from the same handful of IP addresses, mostly in the hours after an edition publishes. That's enough to cluster a group's members by IP, especially when the GIF is an obscure one, with no account or cookie involved. The analytics pings with a `random_id` would make this exact rather than inferred ("this device sent GIF X; these devices viewed it"), which is why §9.3 leaves them out.
-- **Rough location and habits.** An IP address gives roughly the city, and request times show when members read.
-- **What a member searched for.** A search for "funeral" or "chemo" says something about the person typing it, tied to their IP address.
-
-**Consent is uneven.** The author chooses GIPHY; the readers don't. A member who wants nothing to do with GIPHY still sends it requests just by reading the edition. That is the heart of the decision.
-
-**Legal exposure.** If a group has members in the EU, loading third-party content without consent is a known GDPR risk. In 2022 a Munich court (LG München I, 3 O 17493/20) awarded damages against a website that loaded Google Fonts from Google's servers, because each visitor's IP address went to Google without consent. A private app for a few friends may be judged differently, but the reasoning carries over, and GIF lookups reveal more than font requests do. The same ruling bears on the existing Google Fonts gap; self-hosting the fonts fixes that one.
-
-**Mitigations, whatever is decided.**
-- **No `random_id` and no analytics pings** (§9.3). GIPHY still sees IP addresses, but only timing links a member's device to the devices that view what they posted.
-- **No referrer.** Every GIPHY fetch sets `referrerPolicy: "no-referrer"` and every media element `referrerpolicy="no-referrer"`. The browser default (`strict-origin-when-cross-origin`) already strips the path, which contains the group ID (`/g/{groupId}/…`), but setting it explicitly doesn't rely on the default. `Origin` is still sent on API calls; that's unavoidable, and it names only the app.
-- **No cookies.** API fetches use `credentials: "omit"`. Media elements use `crossorigin="anonymous"`, so GIPHY's media hosts get none of the cookies they may have set elsewhere (Chrome still sends third-party cookies). This only works if the media hosts answer with CORS headers, because otherwise the element fails to load, so check that before relying on it.
-- **Plain labelling.** The "Search GIPHY" placeholder and the "Powered by GIPHY" mark tell a member where their search text goes.
-
-**The options.**
-1. **On for every group.** The simplest. Every reader in every group contacts GIPHY once anyone posts a GIF.
-2. **A per-group setting, on by default.** `Group.gifs_enabled`, with a missing value read as on. Admins who care can switch it off; most never look.
-3. **A per-group setting, off by default.** A missing value reads as off, so existing groups need no backfill. An admin turns it on in the group settings form, which already sends changed fields on `PATCH /groups/{groupId}` ([`frontend.md` §7.7](../docs/design/frontend.md#77-groupadminpage)). The field is new, so the change is expand-only. The toggle carries one sentence of disclosure: "Members can add GIFs from GIPHY. Everyone who reads a GIF loads it from GIPHY, which sees their IP address."
-4. **Tap to load, for readers, on top of 2 or 3.** A per-device "Load GIFs automatically" switch, kept in `localStorage` like a mail client's remote-images setting. When it's off, a GIF shows as the §9.4 placeholder card (its title and a **Load GIF** button), and nothing goes to GIPHY until the reader taps. It also saves display lookups against the hourly limit. The cost is friction, and the switch has to be found on each device.
-
-With 2 or 3, the flag rides on the group's memberships in `/config`, which the settings form already invalidates on save. When it's off:
-- the GIF item disappears from the "+" menu (§10)
-- existing tokens render as their title text with no lookup, so switching it off stops all of the group's GIPHY traffic at once, including traffic from old posts
-
-**Recommendation: option 3**, with the mitigations above. It matches how the app already treats remote content (§8.4). It puts the choice with the person who already makes the group's other settings, and every group's GIPHY traffic becomes a deliberate choice with the disclosure in front of whoever makes it. Option 4 is frontend-only, so it can be added later if a member asks.
-
-**Open questions.**
-- The privacy decision (§9.5): which option, recorded in [`decisions.md`](../docs/decisions.md).
-- Is `pg-13` the right rating, or should it be a group setting?
-
-New glossary terms when §8–§9 are built: *Voice clip*, *GIF* ([`overview.md` §5](../docs/overview.md#5-glossary-use-these-terms-exactly)).
-
-## 10. The "+" attach menu
-
-The dashed "Drag photos here, or choose files" box (`ImageDropzone`, which `ImageUploader` renders in both the response editor and the comment composer) becomes a single **+** button. It opens a menu of every kind of attachment, so voice clips (§8) and GIFs (§9) are added to that menu instead of each getting its own button.
-
-### 10.1 The button
-
-- A round **+** button at the start of the composer toolbar, under the textarea. It's 40 px across with a 48 px tap target. While the menu is open it turns into **×**.
-- In the response editor it reads **+ Add** on screens wide enough for the label. In the comment composer it's just the icon. Both have `aria-label="Add a photo, voice clip or GIF"` and the same text as a tooltip.
-- The box's counts and format copy ("3/10 images · JPEG, PNG, WebP or GIF · up to 15 MB each") move into the menu (§10.2). File errors show under the toolbar, where the box showed them.
-
-### 10.2 The menu
-
-```
- ┌───────────────────────────────┐
- │ 📷  Photo                     │
- │     3/10 · up to 15 MB each   │
- │ 🎙  Record a voice clip       │
- │     Up to 2 minutes           │
- │ 🎵  Upload audio              │
- │ GIF GIF                       │
- │     Search GIPHY              │
- └───────────────────────────────┘
-          ( × )
-```
-
-- **Layout.** On desktop it's a menu that opens upward from the button. On mobile it's an action sheet that slides up from the bottom, with large rows and a Cancel row.
-- **Built on `useDismissableMenu`** (`components/ui/useDismissableMenu.ts`), which the account menu and `GroupSwitcher` already use. It's a `role="menu"` with `role="menuitem"` rows. Opening it moves focus to the first item, the arrow keys move between items, Enter picks, and Escape or an outside click closes it and returns focus to **+**.
-- **What each item does.**
-  - **Photo** opens the existing image file input (`multiple`, the same `accept` list). On a phone the OS's own sheet offers the camera or the photo library, so no separate camera item is needed.
-  - **Record a voice clip** starts the recorder (§8.1).
-  - **Upload audio** opens the audio file input (§8.1).
-  - **GIF** opens the GIPHY picker (§9.1), in place of the menu.
-- **Items only appear when they can work.** Record is hidden when the browser can't record. GIF is hidden when the group has GIFs switched off (§9.3). If this release builds only some of §8–§9, the menu lists only what's built.
-- **Items at their limit stay visible but disabled, with the reason as the subtitle:** "10/10 photos" on an answer, or "Already attached" on a comment, which takes one photo, one clip and one GIF.
-
-### 10.3 Dropping and pasting
-
-Dropping files onto the box goes away with the box, so the drop target becomes the whole composer:
-- Dragging files over the textarea and toolbar shows a "Drop to attach" overlay.
-- Dropped files are routed by MIME type: images to the image uploader, audio to the clip uploader (§8.3). Anything else gets the existing unsupported-file error.
-- Pasting an image from the clipboard into the textarea attaches it the same way. That's new and cheap once routing by MIME type exists.
-
-### 10.4 Where attachments show
-
-Everything attached shows in one tray under the toolbar, in the order it was added: image tiles (`ImageUploaderTile`, as today), clip cards (§8.1) and the GIF chip in a comment (§9.1). GIFs in an answer are inline tokens in the body, so they show in the Preview tab, not in the tray. Removing anything works as it does today, including the permanent-delete confirm for uploaded media ([`frontend.md` §7.3](../docs/design/frontend.md#73-respondpage-ggncrespondq)).
-
-### 10.5 Components and rollout
-
-- A new `AttachMenu` component owns the button and the menu. It holds no upload state. Each item calls back into its owner: `ImageUploader` exposes an `openPicker()` and accepts dropped files from the composer's drop target, and the clip and GIF pieces do the same.
-- `ImageDropzone` shrinks to the hidden `<input>` plus the drop overlay. The visible box goes.
-- **This can ship first, on its own, with Photo as the only item.** It's a frontend-only change with no API or contract impact. §8 and §9 then each add a menu item without touching the layout again.
-- **The risk is discoverability.** A big dashed box tells a first-time member they can add photos, and a **+** says less. That's the reason for the **+ Add** label on wide screens. If people stop attaching photos after the change, the fallback is to show the box once on an empty answer and switch to the **+** after the first attachment.
-- **Tests to update.** `ImageUploader.test.tsx`, `RespondPage.test.tsx` and `e2e/demo/demo.spec.ts` find the bare `input[type=file]`. That still works while Photo is the only item. Once §8 adds an audio input, the selector matches two inputs, so give each input a label and select by it. Add tests for the menu itself: which items show, disabled items at their limit, and keyboard navigation.
-
-## 11. Year in review
+## 8. Year in review
 
 At the end of the year, each group gets a deck of summary cards in the spirit of Spotify Wrapped: the most-reacted answer of the year, the busiest comment thread, the year's leaders and a few lighter awards. Members swipe through it like a story. Each member also gets a few personal cards about their own year. Don't call it "Wrapped" in the UI, because that's Spotify's name.
 
-The rule from the leaderboard (§5) holds here too: cards celebrate the top few and never rank anyone last.
+The rule from the leaderboard ([`frontend.md` §7.9](../docs/design/frontend.md#79-leaderboard-tab-tableaderboard)) holds here too: cards celebrate the top few and never rank anyone last.
 
-### 11.1 The cards
+### 8.1 The cards
 
 **Group cards**, everyone sees the same ones:
 - **The year in numbers:** editions published, answers, words written, photos shared, comments and reactions.
 - **Answer of the year:** the answer with the most reactions, with an excerpt and a link to its edition. A runner-up or two sit underneath it.
 - **The thread of the year:** the answer with the most comments (counting non-deleted ones), and how many members joined in.
 - **Question of the year:** the locked question whose answers drew the most reactions and comments in total, crediting whoever suggested it unless it was anonymous.
-- **The year's leaders:** year-scoped versions of the §5 boards: most reactions received, most editions answered and longest streak within the year.
-- **Early bird:** the member with the largest median *slack* — `response_close_at` minus the last time they touched any answer in that cycle (`Response.updated_at`, the latest value across their answers, read once the cycle is closed) — among the editions they answered ([owner decision](../docs/decisions.md#early-bird-uses-last-edit-not-first-publish), resolving §16.4's open question for this card). It deliberately uses the *last* edit, not the first draft save or first manual publish: a member who starts a draft the moment the edition opens and then comes back to flesh it out right before the deadline has almost no slack and isn't an early bird, even though something existed in their draft from the first minute. Only the edit that was actually left in place when responses closed counts. It uses the median across the member's editions this year, so one late month doesn't sink anyone, and only counts members who answered at least half the year's editions. Auto-published drafts are included, not excluded as an earlier draft of this idea assumed: `updated_at` is whenever the member actually last saved it, which can be well before `response_close_at`, unlike `published_at`, which for an auto-published draft is always `response_close_at` itself and says nothing about the member.
+- **The year's leaders:** year-scoped versions of the leaderboard's boards: most reactions received, most editions answered and longest streak within the year.
+- **Early bird:** the member with the largest median *slack* — `response_close_at` minus the last time they touched any answer in that cycle (`Response.updated_at`, the latest value across their answers, read once the cycle is closed) — among the editions they answered ([owner decision](../docs/decisions.md#early-bird-uses-last-edit-not-first-publish), resolving the open question about this card). It deliberately uses the *last* edit, not the first draft save or first manual publish: a member who starts a draft the moment the edition opens and then comes back to flesh it out right before the deadline has almost no slack and isn't an early bird, even though something existed in their draft from the first minute. Only the edit that was actually left in place when responses closed counts. It uses the median across the member's editions this year, so one late month doesn't sink anyone, and only counts members who answered at least half the year's editions. Auto-published drafts are included, not excluded as an earlier draft of this idea assumed: `updated_at` is whenever the member actually last saved it, which can be well before `response_close_at`, unlike `published_at`, which for an auto-published draft is always `response_close_at` itself and says nothing about the member.
 - **Question machine:** the member who suggested the most candidate questions, counting only ones that weren't anonymous, so the card can't unmask anyone. Unpromoted candidates still count, because promotion copies the winners into locked questions and leaves every candidate row where it was ([`lifecycle.md` §5.2](../docs/design/lifecycle.md#52-promote_and_opennl)). A second line names whose questions were promoted most often.
 - **Lighter awards**, each shown only if someone qualifies:
   - *Perfect attendance:* everyone who answered every edition.
@@ -466,22 +238,22 @@ The rule from the leaderboard (§5) holds here too: cards celebrate the top few 
   - *Best buds:* the pair who comment on each other's answers most.
   - *The group's emoji:* the emoji used most in reactions.
   - *Closest poll:* the poll with the narrowest margin. It uses tallies only and names no one, even when the poll showed its voters ([`engagement.md` §3.5](../docs/design/engagement.md#35-anonymity)), so the recap works the same for anonymous polls.
-  - Once §6 is built, *Places of the year:* a map of the year's check-ins.
+  - Once §5 is built, *Places of the year:* a map of the year's check-ins.
 
 **Personal cards**, only the member themselves sees them: how many editions they answered, their most-reacted answer, the emoji they got most, who reacted to them most, and any award they won. Personal cards don't compare the member to anyone else. "You answered 11 of 12 editions" is fine; "You were 9th" isn't.
 
 **Who's eligible.** Awards go only to current members at the time the recap is generated. Group totals count everyone, including members who have left. Ties share a card.
 
-### 11.2 Computing it once, as a snapshot
+### 8.2 Computing it once, as a snapshot
 
-The recap is computed once by a batch job and stored, not counted at write time as §5 does. It runs once a year over at most 12 editions, so reading every edition's partitions in one pass costs little, and it needs no new counters or transactions. It doesn't depend on §5 being built.
+The recap is computed once by a batch job and stored, not counted at write time as the leaderboard's `MemberStats` are. It runs once a year over at most 12 editions, so reading every edition's partitions in one pass costs little, and it needs no new counters or transactions.
 
 - **When.** A group's year is the cycles whose `cycle_id` starts with that year. The December edition publishes about a week into December ([`lifecycle.md` §4.2](../docs/design/lifecycle.md#42-default-schedule-per-group)), so `publish(nl)` for a `{yyyy}12` cycle asynchronously invokes `lambda-recap` after the status flip ([`lifecycle.md` §5.3](../docs/design/lifecycle.md#53-publishnl)). That way a slow recap never holds up the tick. The recap is skipped for a group with fewer than `RECAP_MIN_EDITIONS` published editions in the year (new constant in `config.rs`, perhaps 3), so a group that started in October waits until next year.
 - **The job** reads, for each of the year's editions, its locked questions, answers, comments and reactions (the same partitions `GET …/newsletters/{cycleId}` reads, [`api.md` §5.2](../docs/design/api.md#52-get-groupsgroupidnewsletterscycleid)), plus the year's candidate pools, then computes every card in memory.
 - **A `YearRecap` row:** `pk=GROUP#{g}`, `sk=RECAP#{yyyy}`, holding `cards` (the group cards), `personal` (a map from `user_id` to that member's cards), `generated_at` and `edition_count`. A 50-member group's recap is a few tens of KB, well under DynamoDB's 400 KB item limit. The Put is conditioned on `attribute_not_exists(sk)`, so a retried invocation does nothing. An admin-only script can regenerate it.
 - **It's frozen.** Reactions added in January don't change the recap. Featured answers store their IDs and a short excerpt (about 200 characters) at generation time, so a card still reads correctly after archival ([`archival.md`](../docs/design/archival.md)) prunes the answer itself. The excerpt is taken from text the whole group could already read.
 
-### 11.3 API, notification and frontend
+### 8.3 API, notification and frontend
 
 - **API.** `GET /groups/{groupId}/recaps/{year}` in `lambda-groups`, open to any member. It returns the group cards plus the caller's own personal cards, never anyone else's. `GET /groups/{groupId}/recaps` lists the years available. Excerpts come back with presigned URLs for any featured images and avatars, as published answers do. New routes, so the change is expand-only.
 - **Notification.** A new push kind, `recap_ready` ("Your group's 2026 in review is here 🎉"), with its own `NotificationPref` toggle ([`notifications.md` §4](../docs/design/notifications.md#4-notification-preferences)).
@@ -495,24 +267,24 @@ The recap is computed once by a batch job and stored, not counted at write time 
 
 **Open questions.**
 - Should an admin be able to switch the recap off for the group?
-- Should the recap wait for the quiz (§12), so that it can include a "Quiz champion" card?
+- Should the recap wait for the quiz (§9), so that it can include a "Quiz champion" card?
 
-## 12. Group quiz
+## 9. Group quiz
 
 Once a year (or at an interval the group picks), the app writes a quiz from what members posted, and the group competes. The questions are about each other: "Where did Sam go for their birthday?", "What new hobby did Priya pick up?", "At which competition did Jo win a medal?" Members take the quiz during an open window. When it closes, the top three scores make the podium, and each question reveals the answer it came from.
 
-A language model has to write the questions, because they come from free-text answers and comments. That makes this the first feature that sends group content to an AI model (§12.5).
+A language model has to write the questions, because they come from free-text answers and comments. That makes this the first feature that sends group content to an AI model (§9.5).
 
 **Nobody writes or sees the questions in advance, admins included.** An admin decides only two things: to generate a quiz, and when to make it available. Everyone, admins too, sees a question for the first time when they start the quiz.
 
-### 12.1 How a quiz runs
+### 9.1 How a quiz runs
 
 1. **An admin generates it.** In the admin page they choose the period it covers (default: the last 12 published editions), how many questions to ask (default 15, capped by `QUIZ_MAX_QUESTIONS` in `config.rs`) and how long it stays open once it opens (default 7 days, the same as a response window). Quizzes never start on their own.
-2. **Generation** runs in the background and takes a minute or two (§12.3). The admin gets a push when it's ready. The admin page then shows the quiz as **Ready** with its question count, but not the questions. If generation fails, the page shows why, and the admin can try again.
+2. **Generation** runs in the background and takes a minute or two (§9.3). The admin gets a push when it's ready. The admin page then shows the quiz as **Ready** with its question count, but not the questions. If generation fails, the page shows why, and the admin can try again.
 3. **The admin makes it available**, either with **Open now** or by picking a date and time for it to open. A scheduled quiz can be rescheduled, or opened early, until it opens.
 4. **Open.** Members get a push ("The 2026 group quiz is open — how well do you know everyone?"). Each member takes it once: one question per screen, four options each, with answers saved locally until they press **Submit**. Once submitted, answers can't be changed. Nobody sees the correct answers or any scores while the quiz is open, so the answers can't be passed around.
 5. **Close.** At `close_at` the tick grades every attempt and closes the quiz. Members get a push with the results.
-6. **Results.** A podium shows 1st, 2nd and 3rd. Ties share a place. Each member also sees their own score ("12 / 15") and goes through each question: what they picked, the right answer, and a link to the answer it came from. As with §5, there's no full ranking and nobody is shown in last place.
+6. **Results.** A podium shows 1st, 2nd and 3rd. Ties share a place. Each member also sees their own score ("12 / 15") and goes through each question: what they picked, the right answer, and a link to the answer it came from. As with the leaderboard, there's no full ranking and nobody is shown in last place.
 
 **Scoring.**
 **Keep it light.** The quiz is for fun, not a serious contest, so scoring is deliberately simple:
@@ -523,24 +295,24 @@ A language model has to write the questions, because they come from free-text an
 - **Admins play like everyone else** and can make the podium. They haven't seen the questions either.
 - Anyone in the group can play, including members who joined recently or posted nothing.
 
-### 12.2 What questions are made from
+### 9.2 What questions are made from
 
-- **Text answers** published in the chosen period, plus image captions.
+- **Text answers** published in the chosen period.
 - **Comments** on those answers, leaving out soft-deleted ones. A comment's author is the subject of any question made from it. Comments are sent with the answer they reply to, so the model can tell a fact ("I ran my first marathon last week!") from a joke that only makes sense in the thread.
 - **Not anonymous poll votes.** An anonymous poll promises totals only ([`engagement.md` §3.5](../docs/design/engagement.md#35-anonymity)), so a question can never say how one member voted on it. A poll that showed its voters is fair game ("Who picked Lake 22?"). Questions about a poll's group-wide result ("What did most of the group pick for best pizza?") are allowed.
-- **Every current member's posts are used.** There's no opt-out (§12.5).
+- **Every current member's posts are used.** There's no opt-out (§9.5).
 - **Question styles**, mixed:
   - *About a member:* "Where did Sam go for their birthday?", with four places as options.
   - *Who did it:* "Who picked up pottery this year?", with four members as options.
   - Wrong options should be plausible, ideally drawn from other members' real answers to similar questions, so they can't be guessed.
-- **Topics to avoid**, stated in the prompt: health, grief, relationships ending, money, work trouble, and anything the author framed as private or sad. No person reads the questions before they go out, so this instruction and the validation in §12.3 are the only filters.
+- **Topics to avoid**, stated in the prompt: health, grief, relationships ending, money, work trouble, and anything the author framed as private or sad. No person reads the questions before they go out, so this instruction and the validation in §9.3 are the only filters.
 
-### 12.3 Generation
+### 9.3 Generation
 
 - **Amazon Bedrock, running Claude.** It's AWS-native, so `lambda-quiz-gen` calls it with IAM credentials and there's no API key to manage. Group content stays inside the AWS account that already stores it, and Bedrock doesn't use prompts or outputs for training. CDK grants `bedrock:InvokeModel` on the one model or inference profile chosen, and the model's access has to be enabled in the account first. Record the provider and model in [`decisions.md`](../docs/decisions.md).
 - **`lambda-quiz-gen`** is invoked asynchronously by the generate route. It:
   1. reads the period's locked questions, published text answers and their comments
-  2. labels each member with a short alias (`M1`, `M2`…) in place of their name, and keeps the mapping in memory. For each answer the model sees the question prompt, the author's alias, the answer text and captions, and its comments with their authors' aliases, and nothing else: no email addresses, no user IDs
+  2. labels each member with a short alias (`M1`, `M2`…) in place of their name, and keeps the mapping in memory. For each answer the model sees the question prompt, the author's alias, the answer text and its comments with their authors' aliases, and nothing else: no email addresses, no user IDs
   3. makes a single Converse call with a JSON output schema. It asks for about 1.5 times the number of questions wanted, so validation has spares. For each question it asks for the prompt, four options, the correct option, the subject's alias, the source (an answer's index, or a comment's index within it) and a **verbatim quote** from that source supporting the correct option
   4. validates every question and drops any that fail (below)
   5. picks the final set, spreading it evenly across subjects, and stores it with `status = ready`
@@ -548,14 +320,14 @@ A language model has to write the questions, because they come from free-text an
   A year for a 30-member group is about 100k words of answers, plus its comments, which fits in one call. A group with more material is trimmed oldest-first to a token budget (`QUIZ_INPUT_TOKEN_BUDGET`).
 - **Validation is the guard against made-up facts**, and with no human review it's the only one. A question is kept only if:
   - its source exists and was written by the subject: a published answer in the period, or a non-deleted comment on one
-  - the quote appears exactly in that answer's body or caption, or in the comment's body, after whitespace is normalized
+  - the quote appears exactly in that answer's body or in the comment's body, after whitespace is normalized
   - its four options are distinct and the correct option is one of them
   - for a "who" question, every option is a current member
 
   If fewer questions than `QUIZ_MIN_QUESTIONS` survive, the job retries once, then marks the quiz `failed` with a reason the admin can see.
 - **Cost.** One call of about 100–150k input tokens and a few thousand output tokens per quiz, once a year. Check Bedrock's on-demand pricing for the chosen model when it's picked; it should be well inside the [D7](../docs/decisions.md#d7) budget at one quiz per group per year, but confirm that before allowing quarterly quizzes.
 
-### 12.4 Data, API and frontend
+### 9.4 Data, API and frontend
 
 **Rows.**
 - **`Quiz`:** `pk=GROUP#{g}`, `sk=QUIZ#{quiz_id}`. It holds:
@@ -582,12 +354,12 @@ A language model has to write the questions, because they come from free-text an
 - The admin page's **Quiz** card has the generate form, then the quiz's status (generating, ready, scheduled, open, closed or failed), with **Open now**, **Schedule** and, after a failure, **Try again**. It never shows the questions.
 - **Mock and demo.** The demo seed gains a closed quiz with results and an open one to take. The demo never calls Bedrock.
 
-### 12.5 Privacy
+### 9.5 Privacy
 
 Until now, members' answers and comments have only ever been read by the group, and AWS stores them. A quiz sends a year of them to a model. Bedrock keeps that inside AWS and doesn't train on it, which is a strong reason to choose it, but it's still a new use of what members wrote, and members wrote it for each other, not for a quiz generator.
 
 - **Consent is up to the admin.** There's no group setting and no member opt-out. It's the admin's job to make sure the group is happy for their posts to be used before they generate a quiz. To make that easy, the generate form says what will be sent: "Questions are written by an AI model (Claude, on Amazon Bedrock) from everyone's published answers and comments in this period. Nothing is used to train the model." It also links to a short explanation the admin can pass on to the group.
-- **Minimum data.** The model sees aliases, prompts, answer text, captions and comment text only. No images, names or emails are sent. Calls aren't logged with their payloads: CloudWatch logs record token counts and timing only.
+- **Minimum data.** The model sees aliases, prompts, answer text and comment text only. No images, names or emails are sent. Calls aren't logged with their payloads: CloudWatch logs record token counts and timing only.
 
 Record the provider choice and the no-opt-out rule in [`decisions.md`](../docs/decisions.md).
 
@@ -595,13 +367,13 @@ Record the provider choice and the no-opt-out rule in [`decisions.md`](../docs/d
 - Should images be used later ("Whose photo is this?")? That would send images to the model.
 - Should quarterly or half-yearly quizzes be allowed, or is once a year special enough?
 
-New glossary terms when §11–§12 are built: *Year in review*, *Quiz* ([`overview.md` §5](../docs/overview.md#5-glossary-use-these-terms-exactly)).
+New glossary terms when §8–§9 are built: *Year in review*, *Quiz* ([`overview.md` §5](../docs/overview.md#5-glossary-use-these-terms-exactly)).
 
-## 13. Dark mode
+## 10. Dark mode
 
 A dark theme, switched from the account menu and saved on the member's profile, so it follows them to every device. Settings also offers **System**, which follows the OS or browser setting and switches live when that changes.
 
-### 13.1 UX
+### 10.1 UX
 
 - **Account menu.** A **Dark mode** switch sits between Settings and Sign out, as a `role="menuitemcheckbox"` with `aria-checked`. It shows the theme currently on screen. Flipping it saves an explicit `dark` or `light`, so a member following the system who flips it stops following the system. The menu stays open after a flip, so the member sees the change happen.
   - While the preference is `system`, a muted second line reads "Following system". Choosing **System** again is done in Settings, which keeps the menu to one control.
@@ -609,7 +381,7 @@ A dark theme, switched from the account menu and saved on the member's profile, 
 - **The default is `system`.** A member who never touches it gets dark mode exactly when their device is dark.
 - **The change applies at once**, before the save returns. If the save fails, the theme stays as picked on this device, and a toast says "Couldn't save your theme. It'll apply on this device only." The next load uses whatever the server holds.
 
-### 13.2 Storage and API
+### 10.2 Storage and API
 
 - **`User.theme`**: `light` | `dark` | `system`. A missing value reads as `system`, so existing users need no backfill.
 - **API.** `PATCH /me` accepts `theme`, validated against a new `ThemePreference` enum in `shared/openapi.yaml`, and `UserResponse` gains it ([`api.md` §2.3](../docs/design/api.md#23-patch-me)). Both are new fields, so this is an expand-only change.
@@ -618,14 +390,14 @@ A dark theme, switched from the account menu and saved on the member's profile, 
 - **Before sign-in and before an invite is redeemed** (`/config` has `userId: null`, so there's no User row, [`frontend.md` §7.6](../docs/design/frontend.md#76-settingspage)), the local copy applies, or `system` when there isn't one. The join page and the auth callback look right that way.
 - **Demo mode** ([`frontend.md` §17](../docs/design/frontend.md#17-demo-mode)): the mock transport's `PATCH /me` keeps the value in memory like the rest of the demo profile, and the local copy keeps it across reloads.
 
-### 13.3 Applying the theme
+### 10.3 Applying the theme
 
 - **Tailwind `darkMode: "class"`**, with `dark` on `<html>`. A small `state/theme.ts` store turns the preference into the effective theme. For `system` it listens to `matchMedia("(prefers-color-scheme: dark)")`'s `change` event, so the app follows the OS live.
 - **The first-paint script.** A tiny `public/theme-init.js`, loaded with a plain blocking `<script src>` in `<head>`, reads the local copy and the media query and sets the class before anything renders. It has to be a file, because the CSP's `script-src 'self'` forbids inline scripts ([`frontend.md` §12.1](../docs/design/frontend.md#121-content-security-policy)). It also needs to be in the service worker's precache, so it loads offline.
 - **`color-scheme`** is set on `<html>` to match, so native controls, scrollbars and autofill take the theme too.
 - **Browser chrome.** `index.html` gets two `<meta name="theme-color">` tags, one for each `prefers-color-scheme` media query. When the member's choice differs from the system, `state/theme.ts` overrides the meta's `content`. The manifest's `theme_color` and `background_color` ([`frontend.md` §5.1](../docs/design/frontend.md#51-manifest)) stay light: the manifest takes only one value, and they only color the splash screen of an installed PWA.
 
-### 13.4 The color work
+### 10.4 The color work
 
 This is most of the job. Today's palette is fixed hex values in `tailwind.config.ts`, with no CSS variables and no `dark:` styles anywhere in `src/`.
 
@@ -639,7 +411,7 @@ This is most of the job. Today's palette is fixed hex values in `tailwind.config
 - **Also covered:** the hand-written markdown prose ruleset in `styles/tailwind.css` ([`frontend.md` §4.3](../docs/design/frontend.md#43-typography)), the avatar fallback colors, `ConfirmDialog` and toast backdrops, and the `animate-pulse` loading skeletons.
 - **Untouched:** uploaded photos and avatars aren't dimmed or filtered. Push notifications are drawn by the OS.
 
-### 13.5 Tests and rollout
+### 10.5 Tests and rollout
 
 - **Unit tests:** the store resolves `system` from the media query and follows its `change` event. The account-menu switch and the Settings control both send `PATCH /me` and update `<html>`. The local copy is written on load and on change.
 - **Playwright:** the demo project runs once with `colorScheme: "dark"` and once with an explicit `dark` preference. It checks there's no flash of light on reload, measured as the `dark` class being present at `DOMContentLoaded`. An axe contrast pass runs on the main pages in dark mode.
@@ -658,14 +430,14 @@ This is most of the job. Today's palette is fixed hex values in `tailwind.config
 - How should the hero gradients (`from-lavender … to-blush`) and the edition-phase colors look in the dark? This needs a design pass with real screenshots, not just token values.
 - Should the accent colors move to slightly lighter variants in dark mode across the board, or only where a contrast check fails?
 
-## 14. Group-chosen frequency, deadline extensions, skips and pauses
+## 11. Group-chosen frequency, deadline extensions, skips and pauses
 
 Each group's admins choose how often the group's newsletter comes out, from weekly to once a year. A once-a-year newsletter works like a Christmas card: one edition each December that catches everyone up on the year. Admins also get three controls over the schedule:
 - **Extend the deadline** of the open edition by 24 hours at a time.
 - **Skip** the next edition.
 - **Pause** future editions until they resume them.
 
-### 14.1 Where things stand
+### 11.1 Where things stand
 
 - **The cadence is set per deployment.** Two Lambda environment variables set it, `CYCLE_FREQUENCY` (`monthly` or `weekly`) and `CYCLE_WEEKLY_START` (default `sun 21:00`, in each group's timezone) ([`lifecycle.md` §13](../docs/design/lifecycle.md#13-cycle-cadence), [decision](../docs/decisions.md#cycle-cadence)). Only `lambda-cycle-tick` reads it to schedule cycles, and `lambda-groups` reads it to cap the response window and serve `GET /config`'s `cycleCadence`.
 - **Where the values come from.** `infra/opennewsletter/config.py` defaults them by environment: weekly for dev and monthly for prod. A same-named key in `.env.local`, or in the environment at `cdk synth`, overrides the default. `deploy.yml` and `release.yml` pass neither variable, so a CI deploy always gets the defaults. Changing a CI-deployed environment means changing `config.py` or adding the variables to the workflow.
@@ -676,7 +448,7 @@ Each group's admins choose how often the group's newsletter comes out, from week
 - **Group admins can't change the cadence.** They can change `questionsPerCycle`, `votesPerUserPerCycle`, `responseWindowDays` (up to 28 days monthly, 7 weekly) and `timezone`. Under [D10](../docs/decisions.md#d10), those changes apply from the next cycle created, and nothing moves a cycle that's already scheduled.
 - **Admins have no manual controls over a cycle at all** ([`lifecycle.md` §7](../docs/design/lifecycle.md#7-manual-admin-overrides)): no early publish, no skip and no cancel. The only exception is the dev-only deadline rewind ([`api.md` §11a.1](../docs/design/api.md#11a1-post-admindevtickcycle)).
 
-### 14.2 Frequencies
+### 11.2 Frequencies
 
 | Frequency | Opens | Cycle ID | Max `responseWindowDays` |
 |---|---|---|---|
@@ -692,7 +464,7 @@ Each group's admins choose how often the group's newsletter comes out, from week
   - `weeklyStart` (a weekday and time), used for weekly and every-2-weeks groups
   - `anchorMonth` (1–12), used for every-3-months, every-6-months and yearly groups. For example, an `anchorMonth` of 12 on a yearly group gives one edition each December, and an `anchorMonth` of 3 on an every-3-months group opens in March, June, September and December.
 - **Deployment default.** `CYCLE_FREQUENCY` and `CYCLE_WEEKLY_START` stay, as the default for new groups and for any group that hasn't stored a frequency. Dev stays weekly without any group setting changes, and existing rows need no backfill.
-- **Successors.** A successor is always one period after the current cycle's ID. That's the same anchoring rule as today ([`lifecycle.md` §5.4](../docs/design/lifecycle.md#54-create_next_voting_cyclegroup-after)), with the period taken from the group instead of the deployment. The `responseCloseAt` floor from §13.1 applies to every frequency: a cycle never opens before the one before it closes.
+- **Successors.** A successor is always one period after the current cycle's ID. That's the same anchoring rule as today ([`lifecycle.md` §5.4](../docs/design/lifecycle.md#54-create_next_voting_cyclegroup-after)), with the period taken from the group instead of the deployment. The `responseCloseAt` floor from [`lifecycle.md` §13.1](../docs/design/lifecycle.md#131-weekly-schedule) applies to every frequency: a cycle never opens before the one before it closes.
 - **Cycle IDs stay sortable dates.** Week-based frequencies use the open date (`yyyymmdd`) and month-based ones the open month (`yyyymm`). Mixed formats already sort chronologically. Two cycles can't share an ID, because the shortest period, a week, is longer than a day and every month-based period is at least a month. `CycleCadence::from_env` becomes `CycleCadence::for_group(group, deployment_default)`, and everything that schedules a cycle takes the group's cadence.
 - **Labels and wording come from the cycle, not the deployment.**
   - Each new Newsletter row stores its own `frequency`, and `NewsletterResponse` returns it. A group that changes frequency then still labels its past editions correctly.
@@ -701,7 +473,7 @@ Each group's admins choose how often the group's newsletter comes out, from week
   - Push wording ([`notifications.md` §5.1](../docs/design/notifications.md#51-per-kind-copy)) reads the cycle's stored `frequency`, falling back to its ID's format for older rows.
   - `GET /config`'s `cycleCadence` stays, as the deployment default, so older frontends keep working.
 
-### 14.3 The schedule controls
+### 11.3 The schedule controls
 
 All three need an admin, work through new routes in `lambda-groups` or `lambda-newsletters`, and send the group a push, under the existing cycle-open preference.
 
@@ -720,7 +492,7 @@ All three need an admin, work through new routes in `lambda-groups` or `lambda-n
 - **A paused `voting` row stays in GSI2,** under a far-future sentinel `gsi2sk`, the same way terminal states are kept there. Removing it would make the successor repair ([`lifecycle.md` §5.4](../docs/design/lifecycle.md#54-create_next_voting_cyclegroup-after)) treat the group as missing its next cycle and create a second one.
 - **A successor created while the group is paused** is written unscheduled the same way. `create_next_voting_cycle` checks `paused_at` with a ConditionCheck on the group in its transaction, so a pause racing a promotion can't leave an edition scheduled.
 
-### 14.4 Moving the next edition: the main design problem
+### 11.4 Moving the next edition: the main design problem
 
 Skip, resume and a frequency change all move the scheduled `voting` cycle to a new period. That's harder than it sounds, because today a cycle's ID *is* its period:
 - The successor is anchored on the ID ([`lifecycle.md` §5.4](../docs/design/lifecycle.md#54-create_next_voting_cyclegroup-after)).
@@ -736,13 +508,13 @@ If the cycle kept its ID and only changed its dates, the next successor would be
 
 That keeps every existing invariant: IDs remain period dates, IDs sort chronologically, and the successor stays anchored on the ID.
 
-### 14.5 Changing the frequency
+### 11.5 Changing the frequency
 
-A frequency change can't wait for D10's "next new cycle". A yearly group switching to monthly would otherwise wait up to a year, because the cycle already scheduled stays as stored. So saving a new frequency re-keys the scheduled `voting` cycle (§14.4) into the first slot under the new frequency, at or after the `open` edition's close. Any open edition is untouched. The settings form shows the new date before the admin saves ("The next edition will open Sun Nov 22, 9pm").
+A frequency change can't wait for D10's "next new cycle". A yearly group switching to monthly would otherwise wait up to a year, because the cycle already scheduled stays as stored. So saving a new frequency re-keys the scheduled `voting` cycle (§11.4) into the first slot under the new frequency, at or after the `open` edition's close. Any open edition is untouched. The settings form shows the new date before the admin saves ("The next edition will open Sun Nov 22, 9pm").
 
 This is a deliberate exception to D10, and it needs the owner's sign-off. D10 is about *passive* setting saves moving dates members were told. Frequency, skip and pause are explicit actions with a confirmation, and each one sends a push. Record it in [`decisions.md`](../docs/decisions.md) by amending D10. A window that's too long for the new frequency is capped by the existing rule ([`lifecycle.md` §13.3](../docs/design/lifecycle.md#133-window-limits-and-overlap)).
 
-### 14.6 API, frontend and rollout
+### 11.6 API, frontend and rollout
 
 - **API.** All of these are additive:
   - `PATCH /groups/{g}` takes the new `cycleSettings` fields.
@@ -752,7 +524,7 @@ This is a deliberate exception to D10, and it needs the owner's sign-off. D10 is
 - **Frontend.**
   - The admin page's cycle card gains a frequency picker that shows only the fields that frequency needs, plus a live "Next edition opens …" preview.
   - Next to the settings: **Extend by a day** on the open edition, **Skip next edition** and **Pause**/**Resume**, each behind a `ConfirmDialog` that states the new dates.
-  - Edition labels and copy follow the cycle's own `frequency` (§14.2).
+  - Edition labels and copy follow the cycle's own `frequency` (§11.2).
 - **Tests.**
   - Successor scheduling for each frequency, including the 1st of an anchor month across DST.
   - Two admins extending at once.
@@ -763,8 +535,8 @@ This is a deliberate exception to D10, and it needs the owner's sign-off. D10 is
   - Reminders firing again after an extension.
 
 **Knock-on effects.**
-- Year in review (§11) assumes at most 12 editions a year and selects a year's editions by `cycle_id` prefix. Weekly groups have 52 editions and yearly groups have 1. Select by `publishedAt` instead, and let `RECAP_MIN_EDITIONS` depend on the frequency.
-- The leaderboard's streaks (§5) count editions, so they read as weeks for a weekly group and years for a yearly one. That's fine as is.
+- Year in review (§8) assumes at most 12 editions a year and selects a year's editions by `cycle_id` prefix. Weekly groups have 52 editions and yearly groups have 1. Select by `publishedAt` instead, and let `RECAP_MIN_EDITIONS` depend on the frequency.
+- The leaderboard's streaks count editions, so they read as weeks for a weekly group and years for a yearly one. That's fine as is.
 
 **Docs to update when it's built:**
 - [`lifecycle.md`](../docs/design/lifecycle.md): §1–§2 for the paused state; §5.4 and §13, with §13 rewritten for per-group cadence; and §7 for the new admin controls.
@@ -782,17 +554,17 @@ This is a deliberate exception to D10, and it needs the owner's sign-off. D10 is
 
 ---
 
-## 15. Invite-only accounts, enforced at sign-up
+## 12. Invite-only accounts, enforced at sign-up
 
-The app tells people it's invite-only: Home, `/signin` and `/join` all say "You can't create an account without an invite code from a group" ([`frontend.md` §7.8](../docs/design/frontend.md#78-joinpage-joincode)). Cognito doesn't enforce it. These are two independent ways to back the promise up: §15.2 rejects sign-ups without an invite, and §15.3 deletes accounts that never redeem one. Either can ship alone.
+The app tells people it's invite-only: Home, `/signin` and `/join` all say "You can't create an account without an invite code from a group" ([`frontend.md` §6.8](../docs/design/frontend.md#78-joinpage-joincode)). Cognito doesn't enforce it. These are two independent ways to back the promise up: §12.2 rejects sign-ups without an invite, and §12.3 deletes accounts that never redeem one. Either can ship alone.
 
-### 15.1 Where things stand
+### 12.1 Where things stand
 
 - The `PreSignUp` trigger auto-confirms every federated sign-up. The invite code never reaches Cognito: it travels in the browser's OIDC state and is redeemed only after the user holds a JWT ([`auth.md` §3](../docs/design/auth.md#3-presignup-lambda)).
 - The app's own account, the `COGNITO_SUB#{sub}` lookup and the `User` row, is created at the first redemption ([`auth.md` §4.2](../docs/design/auth.md#42-algorithm)).
 - So anyone with a Google or Facebook account gets a Cognito user and a JWT. That account can't see any group's data, but its API calls still run Lambdas (open question 3 in [`PROGRESS.md`](PROGRESS.md)). Such accounts also pile up in the user pool and count as Cognito monthly active users.
 
-### 15.2 Reject sign-ups without an invite
+### 12.2 Reject sign-ups without an invite
 
 `PreSignUp` can't see the code, but it does receive the email address the IdP sent (`request.userAttributes.email`). It would allow a new account only if a pending invite is bound to that email.
 
@@ -812,7 +584,7 @@ Alternatives considered:
 - An unauthenticated "check this code" endpoint before sign-in. It breaks the idle-backend principle, and the check still couldn't be tied to Cognito creating the user.
 - Passing the code to `PreSignUp` as `clientMetadata`. The OAuth redirect flow doesn't forward it ([`auth.md` §3.1](../docs/design/auth.md#31-role)).
 
-### 15.3 Delete accounts that don't redeem an invite within 24 hours
+### 12.3 Delete accounts that don't redeem an invite within 24 hours
 
 This limits how many inert accounts can exist, rather than preventing them: someone deleted can sign in again and get another 24 hours. It needs no change to invites, so it's the cheaper of the two. It's the cleanup job of [`archival.md` §6](../docs/design/archival.md#6-inactive-account-cleanup-separate-but-related), with a 24-hour threshold.
 
@@ -827,52 +599,42 @@ This limits how many inert accounts can exist, rather than preventing them: some
 - **Ops.** Count deletions in a metric, and let the account error alarm cover failures.
 
 **Open questions.**
-- Ship §15.3 alone, or both? §15.3 needs no change to how invites work. §15.2 is the only way to actually stop identities from being created.
-- Under §15.2, should newcomers be Google-only, or should D5's rule for bound invites be relaxed for Facebook?
+- Ship §12.3 alone, or both? §12.3 needs no change to how invites work. §12.2 is the only way to actually stop identities from being created.
+- Under §12.2, should newcomers be Google-only, or should D5's rule for bound invites be relaxed for Facebook?
 - Is 24 hours long enough for someone who signs in on one device and opens the invite link on another, a day later?
 
 ---
 
-## 16. Group page: Editions, Leaderboard and Members as tabs
-
-Built. Home is the group page, with **Editions**, **Leaderboard** and **Members** as `?tab=` tabs; the Members tab is a read-only list. The design now lives in [`frontend.md` §7.1](../docs/design/frontend.md#71-homepage-) and [§7.9](../docs/design/frontend.md#79-leaderboard-tab-tableaderboard). The member map stays in §7.
-
----
-
-## 17. Self-serve group creation, with site-admin approval
+## 13. Self-serve group creation, with site-admin approval
 
 Today a `Group` is created only by `scripts/bootstrap_admin.py`, out-of-band ([`auth.md` §9.1](../docs/design/auth.md#91-scriptsbootstrap_adminpy--dev)/§9.1a) — there's no API route a signed-in member can call to start a new group. This adds one, gated behind approval by a new, site-wide role.
 
-### 17.1 Requesting a group
+### 13.1 Requesting a group
 
 - The entry that ends the header's group switcher menu ([`frontend.md` §4.1](../docs/design/frontend.md#41-shell)) and the one under Settings → Your groups, both **Join with an invite code** today, become **＋ Join or Create a New Group**. Each opens a new page that offers both: paste an invite code (today's `JoinForm`), or request a new group (the form below).
 - The form asks for a group name and a short description. The submitter becomes that group's admin once (and if) it's approved.
 - `POST /groups/requests` (new route, any authenticated user) creates a `GroupRequest` row: `pk=GROUPREQ#{request_id}`, holding `name`, `description`, `requested_by`, `status` (`pending` | `approved` | `rejected`), `created_at` and `decided_at`/`decided_by`. It does **not** create a `Group` row yet — nothing exists for other members to see or join until a site admin approves it.
 - The requester sees their pending request's status on that page in place of the request form, so they can't submit a second one while the first is undecided.
 
-### 17.2 The Site Admin role
+### 13.2 The Site Admin role
 
 This is new: every role that exists today ([`entities.rs`](../backend/crates/domain/src/entities.rs) `enum Role`) is scoped to one group. Approving group requests needs a role that isn't.
 
 - **A `SiteAdmin` row**, not a field on `User`: `pk=SITEADMIN#{user_id}`, so granting or revoking one is a single conditioned Put/Delete rather than a migration, and checking "is this caller a site admin" is a single `GetItem` any handler can make.
 - **The bootstrap admin is a site admin from the start.** `scripts/bootstrap_admin.py` writes the `SiteAdmin` row for the account it creates (both the dev and prod paths, [`auth.md` §9.1](../docs/design/auth.md#91-scriptsbootstrap_adminpy--dev)/§9.1a), so there's always at least one.
 - **A site admin can grant the role to others.** `PUT /site-admins/{userId}` and `DELETE /site-admins/{userId}`, both site-admin-only, let the role spread past the bootstrap account without another script run. A site admin can't remove themselves if they're the last one, the same kind of guard admin-removal already has at the group level ([`api.md`](../docs/design/api.md), group admin demotion rules).
-- **Scope stays narrow in v1.** A site admin's only power is deciding group requests (§17.3) — not reading groups' content, not moderating members. Broader site-admin powers are a separate decision if they're ever needed.
+- **Scope stays narrow in v1.** A site admin's only power is deciding group requests (§13.3) — not reading groups' content, not moderating members. Broader site-admin powers are a separate decision if they're ever needed.
 
-### 17.3 Deciding a request
+### 13.3 Deciding a request
 
 - A new **Site admin** surface (`/site-admin`, reachable only to site admins — anyone else gets the usual not-authorized screen) lists pending `GroupRequest` rows with the name, description and requester.
 - **Approve** (`POST /groups/requests/{requestId}/approve`): one transaction that flips the request to `approved` and creates the `Group` row plus the requester's `GroupMembership` as `admin` — the same shape `bootstrap_admin.py` writes by hand today, so nothing about group creation changes once this lands, only who can trigger it. The requester gets a push: "Your group '{name}' was approved — you're the admin."
 - **Reject** (`POST /groups/requests/{requestId}/reject`, optional reason): flips the request to `rejected`. Nothing was ever created, so there's nothing to delete — matching the "approved request creates the group, rejected request creates nothing" shape above rather than creating-then-deleting a group. The requester gets a push with the reason, if one was given.
 - Decided requests drop off the pending list but aren't deleted, so there's a record of what was asked for and who decided it.
 
-### 17.4 Open questions
+### 13.4 Open questions
 
 - Should a rejected requester be able to resubmit immediately, or is there a cooldown?
 - Does a new group need any default `CycleSettings` beyond what `bootstrap_admin.py` already picks, or a way for the requester to set them (cadence, timezone) at request time rather than after approval?
 - Should site admins be notified (push or email) when a request comes in, rather than having to check `/site-admin`?
 - Is a `SiteAdmin` row the right shape, or should this ride on a Cognito group/custom attribute instead, given Cognito already issues the JWT every request carries?
-
-## 18. Poll votes shown by default, with an anonymous option
-
-Built. A published poll shows each voter's avatar under the option they picked, unless the suggester switched on "Anonymous votes" when suggesting it. Polls created before the switch existed stay anonymous. The design now lives in [`engagement.md` §3.5](../docs/design/engagement.md#35-anonymity) and §4.4, the API in [`api.md` §5.2](../docs/design/api.md#52-get-groupsgroupidnewsletterscycleid) and [§6.2](../docs/design/api.md#62-post-groupsgroupidcandidate-questions), the stored flag in [`data-model.md` §2.6](../docs/design/data-model.md#26-candidate-question-in-voting-pool) and [§2.8](../docs/design/data-model.md#28-locked-question), and the suggest form in [`frontend.md` §7.5](../docs/design/frontend.md#75-suggestpage).
