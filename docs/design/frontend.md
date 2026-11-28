@@ -184,7 +184,7 @@ Tailwind container choice: stick with `max-w-2xl` on large screens. The "middle 
 
 The palette is a set of fixed hex colors in `theme.extend.colors` in `tailwind.config.ts`: the neutrals (`cream`, `mist`, `surface`, `line`, `ink`, `inkmuted`), the pastels (`lavender`, `blush`, and the `phase.*` edition tints from `utils/phase.ts`) and the accents (`coral`, `peach`, `grape`, `sky`, `mint`, `sun`). Components use these token classes directly, alongside Tailwind's built-in `white`, such as `bg-white` for cards and the page background set on `body` in `styles/tailwind.css`. There are no CSS variables.
 
-The app has a light theme only. Nothing responds to `prefers-color-scheme`, and there are no `dark:` styles. A dark mode with a user toggle is in [`future-ideas.md` §13](../../plans/future-ideas.md#13-dark-mode).
+The app has a light theme only. Nothing responds to `prefers-color-scheme`, and there are no `dark:` styles. A dark mode with a user toggle is in [`future-ideas.md` §10](../../plans/future-ideas.md#10-dark-mode).
 
 ### 4.3 Typography
 
@@ -398,7 +398,7 @@ Notes:
 
 ### 7.8 JoinPage `/join?code=...`
 
-`/join` is the sign-up flow. Groups are invite-only ([`auth.md`](auth.md)), so signing up means redeeming an invite. Home, `/signin` and `/join` all show the same notice (`components/auth/InviteOnlyNote.tsx`): "Invite only. You can't create an account without an invite code from a group." The backend doesn't enforce this at sign-up: anyone can still sign in with Google or Facebook and get an empty account ([`auth.md` §3.2](auth.md#32-why-this-is-fine)). Enforcing it is [`future-ideas.md` §15](../../plans/future-ideas.md#15-invite-only-accounts-enforced-at-sign-up). A three-step indicator (`components/auth/SignUpSteps.tsx`: Invite code → Sign in → You're in!) shows where a signed-out visitor is.
+`/join` is the sign-up flow. Groups are invite-only ([`auth.md`](auth.md)), so signing up means redeeming an invite. Home, `/signin` and `/join` all show the same notice (`components/auth/InviteOnlyNote.tsx`): "Invite only. You can't create an account without an invite code from a group." The backend doesn't enforce this at sign-up: anyone can still sign in with Google or Facebook and get an empty account ([`auth.md` §3.2](auth.md#32-why-this-is-fine)). Enforcing it is [`future-ideas.md` §12](../../plans/future-ideas.md#12-invite-only-accounts-enforced-at-sign-up). A three-step indicator (`components/auth/SignUpSteps.tsx`: Invite code → Sign in → You're in!) shows where a signed-out visitor is.
 
 If unauthenticated with no code: step 1, "Join your group", with the `<JoinForm/>`, the invite-only notice telling them to ask an admin of the group for an invite link, and a **Sign in** link for existing members. Submitting the form navigates to `/join?code=…`.
 
@@ -422,6 +422,9 @@ If the user leaves the page before the redeem resolves, it still completes, and 
   6. **Most comments written**: `commentsWritten`.
 - Each board ranks densely over the top 3 distinct values above 0: members who tie share a rank, and every member with one of those values is shown, so a board can list more than 3 members, and in a small group everyone with a value above 0. A board where nobody is above 0 is hidden. If every board is hidden, the tab shows one empty state: "Superlatives show up once your group's first edition is out."
 - The published edition's **Group leaderboard** link (§7.2) opens `/?tab=leaderboard`. `/g/:g/leaderboard` redirects there, and `AppShell` makes the URL's group current first (§4.1), so old links and bookmarks still land on the right group.
+- **Not built:**
+  - A switch for admins to turn the leaderboard off for their group. It would be a `Group.leaderboard_enabled` flag.
+  - Archival's effect on the most-reacted board, which is still open ([`archival.md` §5](archival.md#5-forward-compatibility)).
 
 ### 7.10 SignInPage `/signin?returnTo=...`
 
@@ -719,7 +722,7 @@ GIFs are **on for every group** — there is no `Group.gifs_enabled` and no back
 - Built on `useDismissableMenu` (`components/ui/useDismissableMenu.ts`, shared with `GroupSwitcher`/`MembersTab`): outside click or Escape closes it, and Escape returns focus to the **+** button. Opening focuses the first *enabled* `[role="menuitem"]` — `useDismissableMenu`'s selector skips `:disabled` ones, since a capped item stays visible but inert.
 - `AttachMenu` itself handles Arrow Down/Up/Home/End to move focus between enabled items; Enter/Space activate the focused button natively.
 - `forwardRef`'s handle (`AttachMenuHandle.getAnchorEl()`) hands back the button's own wrapper element, so `GiphyPicker` (§18.2) can anchor its desktop popover to it without `AttachMenu` knowing anything about GIFs.
-- An item at its limit stays visible, `disabled`, with the reason as its `subtitle` — e.g. `"10/10 images"` for Photo, `"Already attached"` for a comment's one photo/GIF, or `"GIF limit reached · try again in 9 min"` while the shared cooldown (§18.4) is active.
+- An item at its limit stays visible, `disabled`, with the reason as its `subtitle` — e.g. `"10/10 images"` for Photo, `"Already attached"` for a comment's one photo/GIF, or `"Temporarily disabled · GIPHY limit reached · back in 30s"` while GIPHY calls are paused (§18.4).
 
 ### 18.2 Dropping, pasting, and the image uploader's new shape
 
@@ -732,21 +735,35 @@ The dashed drop box is gone (§8.4). `ImageUploader` is now `forwardRef`-based: 
 
 ### 18.3 GIPHY picker and renderer
 
-- **`GiphyPicker`** (`components/responses/GiphyPicker.tsx`): a popover anchored to the **+** button on desktop, a bottom sheet on mobile (pure CSS breakpoint, same markup). Hard-coded suggestion chips (`lol`/`yes`/`wow`/`thank you`/`celebrate`); a search fires only on the search button, Enter, a chip, or **More GIFs** — never on keystroke. A query already searched while the picker is open is served from an in-memory `Map`, not a repeat request. States: idle, loading, results (2/3-column grid, paginated 50 at a time via `SEARCH_PAGE_SIZE`), empty, offline, generic error (with Retry), and rate-limited (§18.4).
+- **`GiphyPicker`** (`components/responses/GiphyPicker.tsx`): a popover anchored to the **+** button on desktop, a bottom sheet on mobile (pure CSS breakpoint, same markup). Hard-coded suggestion chips (`lol`/`yes`/`wow`/`thank you`/`celebrate`); a search fires only on the search button, Enter, a chip, or **More GIFs** — never on keystroke. A query already searched while the picker is open is served from an in-memory `Map`, not a repeat request. States: idle, loading, results (2/3-column grid, paginated 50 at a time via `SEARCH_PAGE_SIZE`), empty, offline, generic error (with Retry), and rate-limited (§18.4). **More GIFs** appends the next page below the results already shown; while it loads only the button changes ("Loading…"), and if it fails the shown results stay.
 - **`giphy/giphyClient.ts`** is the one place that calls the real GIPHY API: `searchGifs(query, offset)` (Search) and `getGifsByIds(ids)` (Get GIFs by ID), both behind `isMockMode` (routes to `giphy/mockGiphy.ts` instead — §17). Every real fetch sets `referrerPolicy: "no-referrer"` and `credentials: "omit"`, checks the shared rate-limit store first, and marks it on a `429`. No `random_id` and no analytics ping is ever fetched or fired.
-- **`giphy/GiphyLookupProvider.tsx`** is a React context that makes the page's one batched `GET /v1/gifs?ids=…`: a caller collects every `giphy:` id the page will render (e.g. `NewsletterPage`'s `pageGiphyIds`, across every answer and comment; `ResponseEditor`'s own preview) and wraps that subtree once. `useGiphyGif(id)` resolves to `loading` / `rate-limited` / `error` / `{ gif }` (`gif: null` means GIPHY no longer returns that id). The underlying `useQuery` has `staleTime: Infinity` and isn't persisted — there's no React Query persister in this app to exclude it from.
-- **`GiphyEmbed`** (`components/newsletter/GiphyEmbed.tsx`) renders one resolved GIF: an autoplaying, looping, muted `<video>` of the `fixed_width` mp4 (mock/demo fixtures are animated `.gif` files instead, rendered as `<img>`), aspect ratio reserved from the GIF's own dimensions, a small "GIPHY" badge, and a reduced-motion fallback (the still frame behind a play/pause button). A rating above `pg-13` (`isAllowedGiphyRating`) renders nothing, even for a hand-typed token.
-- **Markdown**: `utils/markdown.tsx`'s sanitize schema and `urlTransform` allow `giphy:` alongside `image:`; `GIPHY_ID_RE` (`^[A-Za-z0-9]+$`) gates which ids are looked up at all. `MarkdownBody` takes `maxGiphy`/`giphyVariant` props (5/`"answer"` for an answer, 1/`"comment"` for a comment) and enforces the cap at render time via a per-render counter, independent of whatever the editor already enforced when the token was inserted.
-- **Storage**: a pick is `![title](giphy:{id})` in the body — plain text, so no route or schema change, and old clients render it as a link to its title. Comments append the token to the body on send rather than composing it inline; they show a preview chip (thumbnail + title + ✕) above the Post button while composing.
+- **`giphy/GiphyLookupProvider.tsx`** is a React context that makes the page's one batched `GET /v1/gifs?ids=…`: a caller collects every `giphy:` id the page will render (e.g. `NewsletterPage`'s `pageGiphyIds`, across every answer and comment; `ResponseEditor`'s own preview) and wraps that subtree once. `useGiphyGif(id)` resolves to `loading` / `rate-limited` / `offline` / `error` / `{ gif }` (`gif: null` means GIPHY no longer returns that id), and `useGiphyReload()` re-runs the batch. The underlying `useQuery` has `staleTime: Infinity`, `retry: false` and isn't persisted — there's no React Query persister in this app to exclude it from. It's disabled outright when `VITE_GIPHY_API_KEY` is unset (§18.5). When the id set changes (a GIF comment was just posted), the query key changes and the batch is fetched again — still one request — but `keepPreviousData` keeps the GIFs already resolved on screen, so only the new id shows a spinner.
+- **`GiphyEmbed`** (`components/newsletter/GiphyEmbed.tsx`) renders one resolved GIF: an autoplaying, looping, muted `<video>` of the `fixed_width` mp4 (mock/demo fixtures are animated `.gif` files instead, rendered as `<img>`), aspect ratio reserved from the GIF's own dimensions, a small "GIPHY" badge, and a reduced-motion fallback (the still frame behind a play/pause button). A rating above `pg-13` (`isAllowedGiphyRating`) renders nothing, even for a hand-typed token. A failed lookup shows a placeholder card with the token's title: "GIF unavailable offline." when the reader is offline, "Couldn't load this GIF." for any other failure, each with **Retry**; the rate-limited card is in §18.4.
+- **Markdown**: `utils/markdown.tsx`'s sanitize schema and `urlTransform` allow `giphy:` alongside `image:`; `GIPHY_ID_RE` (`^[A-Za-z0-9]+$`) gates which ids are looked up at all. `MarkdownBody` takes `maxGiphy`/`giphyVariant` props (5/`"answer"` for an answer, 1/`"comment"` for a comment) and enforces the cap on the body string before rendering (`capGiphyTokens`), independent of whatever the editor already enforced when the token was inserted. The open edition's draft preview (`NewsletterPage`'s `draftPreview`) strips `giphy:` tokens along with `image:` ones (`stripMediaTokens`).
+- **Storage**: a pick is `![title](giphy:{id})` in the body — plain text, so no route or schema change, and old clients render it as a link to its title. `giphyToken` builds it, replacing `[`, `]`, `\` and line breaks in GIPHY's title with spaces, since any of them would break the token. Comments append the token to the body on send rather than composing it inline; they show a preview chip (thumbnail + title + ✕) above the Post button while composing. The appended token counts toward the comment's 2000-character limit: the counter shows the length that will be sent, and Post is disabled with "too long to post with this GIF" when it's over.
+- **Read-only**: once the response window closes, `ResponseEditor` disables both attach-menu items and ignores dropped files.
+- **Drag and drop**: the composers' drop zones handle only drags that carry files (`utils/dragDrop.ts`'s `isFileDrag`), so dragging text into the textarea still works.
 
 ### 18.4 The shared rate limit
 
-`state/giphyLimit.ts` is a small Zustand store, `useGiphyLimit`, holding `until: number | null` — when it's in the future, GIPHY's shared hourly allowance is assumed used up. `markRateLimited()` sets it 10 minutes out (`GIPHY_COOLDOWN_MS`); a later `429` restarts the window. It isn't persisted, so a reload clears it. `giphyClient.ts` checks it before every real call (search or lookup) and sets it on every `429`, so a limit hit by either side blocks the other.
+GIPHY's API key is the site's, so its hourly allowance is shared by everyone using the app. A `429` means the site, not the member, has used it up, and the copy says so.
 
-Consumers:
-- `GiphyPicker` shows the "GIF limit reached" banner in place of the suggestion chips, disables the search field/button/chips/More GIFs, and counts down live (a 1-second interval re-renders the remaining minutes).
-- `AttachMenu`'s GIF item subtitle becomes "GIF limit reached · try again in N min", but stays enabled — earlier results already in the picker can still be picked, since picking doesn't call GIPHY.
-- `GiphyEmbed` shows a 4:3 placeholder card (title from the token, "GIF limit reached — it'll load later.", a disabled **Load GIF** button) when its `GiphyLookupProvider` lookup itself hit the limit; the button, once enabled again, retries the page's one batched call.
+`state/giphyLimit.ts` is a small Zustand store, `useGiphyLimit`, holding `until: number | null` (when the current pause ends) and `consecutive429s`. GIPHY doesn't say when its window resets, so the client backs off and probes:
+- Each `429` (`markRateLimited()`) pauses all GIPHY calls for `giphyBackoffMs(consecutive429s)`: **10 s** after the first, **30 s** after the second, then doubling (1 min, 2 min, 4 min…), capped at an hour (`MAX_BACKOFF_MS`), since the allowance is hourly.
+- Any successful GIPHY response (`markSucceeded()`) resets the count, so the next `429` starts again at 10 s.
+- `giphyClient.ts` checks the pause before every real call (search or lookup) and fails without a request while it's active. A `429` from either side pauses both.
+- It isn't persisted, so a reload clears it.
+
+Components read it through `useGiphyCooldown()`, which returns `{ rateLimited, retryIn }` (`"10s"`, `"2 min"`). While a pause is active it re-renders its caller every second and once more when the pause ends, so the countdown stays current and a control disabled by the pause re-enables on its own.
+
+When a pause ends, whatever GIPHY refused is retried automatically. If the retry gets a `429` too, the next pause is longer:
+- `GiphyLookupProvider` re-runs the page's one batched lookup.
+- `GiphyPicker` re-sends the search that was refused.
+
+The copy, shared through `GIPHY_PAUSED_HEADLINE`/`GIPHY_PAUSED_REASON`, says GIFs are temporarily disabled because the site reached GIPHY's limit:
+- `GiphyPicker` shows a banner in place of the suggestion chips: "GIFs are temporarily disabled. This site has reached GIPHY's limit on requests, which is shared by everyone using it.", then "Your search will run again in 10s." or "GIFs come back in 10s.". It disables the search field, button, chips and **More GIFs**.
+- `AttachMenu`'s GIF item is disabled, with the subtitle "Temporarily disabled · GIPHY limit reached · back in 10s". The picker keeps no results between openings, so there would be nothing to pick.
+- `GiphyEmbed` shows a placeholder card with the token's title, the same headline and reason, and "Retrying in 10s…". There's no button, because the retry is automatic.
 
 ### 18.5 Environment and CSP
 

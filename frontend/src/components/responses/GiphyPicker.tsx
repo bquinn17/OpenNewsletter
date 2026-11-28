@@ -8,7 +8,11 @@ import {
   SEARCH_PAGE_SIZE,
   type GiphyGif,
 } from "../../giphy/giphyClient";
-import { giphyLimitRemainingMs, useGiphyLimit } from "../../state/giphyLimit";
+import {
+  GIPHY_PAUSED_HEADLINE,
+  GIPHY_PAUSED_REASON,
+  useGiphyCooldown,
+} from "../../state/giphyLimit";
 import { Spinner } from "../ui/Spinner";
 
 /** Hard-coded so opening the picker costs no API call (`docs/design/frontend.md` §18.3). */
@@ -28,10 +32,6 @@ type Props = {
   onPick: (gif: GiphyGif) => void;
   onClose: () => void;
 };
-
-function minutesLeft(ms: number): number {
-  return Math.max(1, Math.ceil(ms / 60_000));
-}
 
 function mergeResults(
   prev: SearchState,
@@ -55,25 +55,28 @@ function mergeResults(
 export function GiphyPicker({ anchorRef, onPick, onClose }: Props) {
   const [query, setQuery] = useState("");
   const [state, setState] = useState<SearchState>({ kind: "idle" });
+  const [loadingMore, setLoadingMore] = useState(false);
   const cacheRef = useRef(new Map<string, { gifs: GiphyGif[]; hasMore: boolean }>());
   const popRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const until = useGiphyLimit((s) => s.until);
-  const [, forceTick] = useState(0);
-
-  const rateLimited = until !== null && until > Date.now();
-
-  // Live countdown while the shared cooldown is active, so the "try again in N minutes" copy
-  // and the disabled controls count down rather than freezing.
-  useEffect(() => {
-    if (until === null) return;
-    const id = setInterval(() => forceTick((t) => t + 1), 1000);
-    return () => clearInterval(id);
-  }, [until]);
+  // Re-renders while the shared pause is active, so the "retrying in 10s" copy counts down and
+  // the controls re-enable when it ends.
+  const { rateLimited, retryIn } = useGiphyCooldown();
+  /** A search GIPHY refused with a `429`, re-sent once the pause ends (§18.4). */
+  const [blockedSearch, setBlockedSearch] = useState<{ query: string; offset: number } | null>(
+    null,
+  );
 
   useEffect(() => {
     searchInputRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    if (rateLimited || !blockedSearch) return;
+    setBlockedSearch(null);
+    void runSearch(blockedSearch.query, blockedSearch.offset);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fires only when the pause ends; `runSearch` is re-created every render
+  }, [rateLimited, blockedSearch]);
 
   useEffect(() => {
     function reposition() {
@@ -126,23 +129,32 @@ export function GiphyPicker({ anchorRef, onPick, onClose }: Props) {
       setState((prev) => mergeResults(prev, trimmed, cached.gifs, offset, cached.hasMore));
       return;
     }
-    setState({ kind: "loading" });
+    // A first page replaces whatever's showing; a later page keeps the results on screen and
+    // appends to them, so only the More GIFs button shows it's loading.
+    const isFirstPage = offset === 0;
+    if (isFirstPage) setState({ kind: "loading" });
+    else setLoadingMore(true);
     try {
       const result = await searchGifs(trimmed, offset);
       cacheRef.current.set(cacheKey, result);
-      if (result.gifs.length === 0 && offset === 0) {
+      if (result.gifs.length === 0 && isFirstPage) {
         setState({ kind: "empty", query: trimmed });
       } else {
         setState((prev) => mergeResults(prev, trimmed, result.gifs, offset, result.hasMore));
       }
     } catch (err) {
-      if (err instanceof GiphyRateLimitedError) {
+      if (err instanceof GiphyRateLimitedError) setBlockedSearch({ query: trimmed, offset });
+      if (!isFirstPage) {
+        // Keep the page already shown; a rate limit shows its own banner above it.
+      } else if (err instanceof GiphyRateLimitedError) {
         setState({ kind: "idle" });
       } else if (err instanceof GiphyOfflineError) {
         setState({ kind: "offline" });
       } else {
         setState({ kind: "error" });
       }
+    } finally {
+      if (!isFirstPage) setLoadingMore(false);
     }
   }
 
@@ -156,7 +168,7 @@ export function GiphyPicker({ anchorRef, onPick, onClose }: Props) {
   }
 
   function loadMore() {
-    if (state.kind !== "results") return;
+    if (state.kind !== "results" || loadingMore) return;
     void runSearch(state.query, state.offset + SEARCH_PAGE_SIZE);
   }
 
@@ -216,10 +228,12 @@ export function GiphyPicker({ anchorRef, onPick, onClose }: Props) {
           role="status"
           className="m-3 rounded-2xl border border-sun/60 bg-sun/20 p-3 text-sm text-ink"
         >
-          <p className="font-semibold">GIF limit reached.</p>
+          <p className="font-semibold">{GIPHY_PAUSED_HEADLINE}.</p>
           <p className="mt-1 text-xs">
-            GIPHY lets this app make a limited number of requests each hour, shared by everyone
-            using it. Try again in {minutesLeft(giphyLimitRemainingMs())} minutes.
+            {GIPHY_PAUSED_REASON}{" "}
+            {blockedSearch
+              ? `Your search will run again in ${retryIn}.`
+              : `GIFs come back in ${retryIn}.`}
           </p>
         </div>
       ) : (
@@ -301,10 +315,10 @@ export function GiphyPicker({ anchorRef, onPick, onClose }: Props) {
                 <button
                   type="button"
                   onClick={loadMore}
-                  disabled={rateLimited}
+                  disabled={rateLimited || loadingMore}
                   className="rounded-full bg-cream px-4 py-1.5 text-xs font-bold text-ink disabled:opacity-40"
                 >
-                  More GIFs
+                  {loadingMore ? "Loading…" : "More GIFs"}
                 </button>
               </div>
             )}

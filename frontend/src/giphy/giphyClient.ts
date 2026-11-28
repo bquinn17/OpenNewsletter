@@ -25,6 +25,19 @@ export type GiphyGif = {
   stillUrl: string;
 };
 
+/**
+ * The `![title](giphy:{id})` token for a picked GIF. GIPHY's title is free text, so brackets,
+ * backslashes and line breaks are replaced with spaces: any of them would end the alt text early
+ * or split the token, and it would then render as literal text.
+ */
+export function giphyToken(gif: Pick<GiphyGif, "id" | "title">): string {
+  const alt = gif.title
+    .replace(/[[\]\\\r\n]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return `![${alt}](giphy:${gif.id})`;
+}
+
 export class GiphyRateLimitedError extends Error {
   constructor() {
     super("GIPHY's shared hourly allowance is used up.");
@@ -99,6 +112,7 @@ async function giphyFetch(path: string, params: Record<string, string>): Promise
     throw new GiphyRateLimitedError();
   }
   if (!response.ok) throw new GiphyError();
+  useGiphyLimit.getState().markSucceeded();
   return response.json();
 }
 

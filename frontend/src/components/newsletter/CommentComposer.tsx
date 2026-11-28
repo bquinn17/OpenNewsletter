@@ -1,9 +1,11 @@
 import { useRef, useState, type ClipboardEvent, type DragEvent } from "react";
+import clsx from "clsx";
 import { apiErrorMessage } from "../../api/client";
 import { useAddComment } from "../../api/mutations";
 import { env } from "../../env";
-import type { GiphyGif } from "../../giphy/giphyClient";
-import { giphyLimitRemainingMs, useGiphyLimit } from "../../state/giphyLimit";
+import { giphyToken, type GiphyGif } from "../../giphy/giphyClient";
+import { giphyPausedSubtitle, useGiphyCooldown } from "../../state/giphyLimit";
+import { isFileDrag } from "../../utils/dragDrop";
 import { AttachMenu, type AttachMenuHandle, type AttachMenuItem } from "../responses/AttachMenu";
 import { GiphyPicker } from "../responses/GiphyPicker";
 import {
@@ -20,10 +22,6 @@ type Props = {
   responseId: string;
 };
 
-function minutesLeft(ms: number): number {
-  return Math.max(1, Math.ceil(ms / 60_000));
-}
-
 export function CommentComposer({ groupId, cycleId, questionId, responseId }: Props) {
   const [body, setBody] = useState("");
   const [images, setImages] = useState<UploaderImage[]>([]);
@@ -37,20 +35,21 @@ export function CommentComposer({ groupId, cycleId, questionId, responseId }: Pr
   const addComment = useAddComment(groupId, cycleId, questionId);
   const uploaderRef = useRef<ImageUploaderHandle>(null);
   const attachMenuRef = useRef<AttachMenuHandle>(null);
-  const giphyUntil = useGiphyLimit((s) => s.until);
-  const giphyRateLimited = giphyUntil !== null && giphyUntil > Date.now();
+  const { rateLimited: giphyRateLimited, retryIn: giphyRetryIn } = useGiphyCooldown();
 
   const readyImage = images.find((img) => img.status === "ready");
   const uploading = images.some((img) => img.status === "uploading" || img.status === "processing");
   const trimmed = body.trim();
-  const canPost = (!!trimmed || !!readyImage || !!gif) && !uploading && !addComment.isPending;
+  // The GIF token is appended on send, so it counts toward the backend's limit too.
+  const withGif = gif ? `${trimmed}${trimmed ? "\n\n" : ""}${giphyToken(gif)}` : trimmed;
+  const sentLength = gif ? withGif.length : body.length;
+  const tooLong = withGif.length > MAX_BODY_CHARS;
+  const canPost =
+    (!!trimmed || !!readyImage || !!gif) && !tooLong && !uploading && !addComment.isPending;
 
   async function submit() {
     if (!canPost) return;
     setError(null);
-    const withGif = gif
-      ? `${trimmed}${trimmed ? "\n\n" : ""}![${gif.title}](giphy:${gif.id})`
-      : trimmed;
     try {
       await addComment.mutateAsync({
         responseId,
@@ -68,9 +67,17 @@ export function CommentComposer({ groupId, cycleId, questionId, responseId }: Pr
     }
   }
 
-  function handleDrop(e: DragEvent<HTMLDivElement>) {
+  // Only a file drag is ours: a text drag falls through to the textarea's own drop.
+  function handleDragOver(e: DragEvent<HTMLDivElement>) {
+    if (!isFileDrag(e)) return;
     e.preventDefault();
+    setDragOver(true);
+  }
+
+  function handleDrop(e: DragEvent<HTMLDivElement>) {
     setDragOver(false);
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
     uploaderRef.current?.acceptFiles(Array.from(e.dataTransfer.files));
   }
 
@@ -98,7 +105,7 @@ export function CommentComposer({ groupId, cycleId, questionId, responseId }: Pr
       icon: "GIF",
       label: "GIF",
       subtitle: giphyRateLimited
-        ? `GIF limit reached · try again in ${minutesLeft(giphyLimitRemainingMs())} min`
+        ? giphyPausedSubtitle(giphyRetryIn)
         : gif
           ? "Already attached"
           : "Search GIPHY",
@@ -110,10 +117,7 @@ export function CommentComposer({ groupId, cycleId, questionId, responseId }: Pr
   return (
     <div
       className="relative mt-2 space-y-2"
-      onDragOver={(e) => {
-        e.preventDefault();
-        setDragOver(true);
-      }}
+      onDragOver={handleDragOver}
       onDragLeave={() => setDragOver(false)}
       onDrop={handleDrop}
     >
@@ -134,9 +138,10 @@ export function CommentComposer({ groupId, cycleId, questionId, responseId }: Pr
         maxLength={MAX_BODY_CHARS}
         className="min-h-[44px] w-full rounded-2xl border border-line bg-cream px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-coral/30"
       />
-      {body.length > COUNTER_THRESHOLD && (
-        <div className="text-right text-xs text-inkmuted">
-          {body.length}/{MAX_BODY_CHARS}
+      {sentLength > COUNTER_THRESHOLD && (
+        <div className={clsx("text-right text-xs", tooLong ? "text-coral" : "text-inkmuted")}>
+          {sentLength}/{MAX_BODY_CHARS}
+          {tooLong && " · too long to post with this GIF"}
         </div>
       )}
       <ImageUploader

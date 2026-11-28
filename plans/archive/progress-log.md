@@ -1325,7 +1325,7 @@ CI's `cargo deny` started failing on a new advisory, RUSTSEC-2026-0441 (`pin-uti
 
 ## Group leaderboard — what landed (2026-11-07)
 
-`/g/:groupId/leaderboard`: a page of light-hearted superlatives, built from per-member counters kept at write time ([`future-ideas.md` §5](../future-ideas.md#5-group-leaderboard) had the sketch). Design in [`data-model.md` §2.17](../../docs/design/data-model.md#217-memberstats) and §4 #3, #6, #8, #9, [`lifecycle.md` §5.3](../../docs/design/lifecycle.md#53-publishnl), [`api.md` §4.4](../../docs/design/api.md#44-get-groupsgroupidleaderboard) and [`frontend.md` §7.9](../../docs/design/frontend.md#79-leaderboard-tab-tableaderboard).
+`/g/:groupId/leaderboard`: a page of light-hearted superlatives, built from per-member counters kept at write time (sketched in `future-ideas.md` before it was built). Design in [`data-model.md` §2.17](../../docs/design/data-model.md#217-memberstats) and §4 #3, #6, #8, #9, [`lifecycle.md` §5.3](../../docs/design/lifecycle.md#53-publishnl), [`api.md` §4.4](../../docs/design/api.md#44-get-groupsgroupidleaderboard) and [`frontend.md` §7.9](../../docs/design/frontend.md#79-leaderboard-tab-tableaderboard).
 
 **What landed.**
 - `MemberStats` row per member per group (`GROUP#{g}#STATS` / `MEMBER#{u}`), upserted with `UpdateItem` by every writer (`persistence::member_stats`).
@@ -1406,7 +1406,7 @@ Three of the four owner UX review notes. The fourth, the group page tabs, landed
 
 ## Group page tabs and the members list — what landed (2026-11-23)
 
-[`future-ideas.md` §16](../future-ideas.md#16-group-page-editions-leaderboard-and-members-as-tabs). The members list was split out of §7, so it no longer waits on the map and profile fields, which stay there.
+Sketched in `future-ideas.md` before it was built. The members list was split out of the member map idea, so it no longer waits on the map and profile fields, which stay there.
 
 - **Home is the group page.** **Editions** (the default), **Leaderboard** and **Members** are `?tab=` tabs under the greeting. Switching replaces the history entry and doesn't remount the page ([`frontend.md` §7.1](../../docs/design/frontend.md#71-homepage-)).
 - **Leaderboard** moved from its own page into the tab ([`frontend.md` §7.9](../../docs/design/frontend.md#79-leaderboard-tab-tableaderboard)). The edition's **Group leaderboard** link opens the tab, and `/g/:g/leaderboard` redirects to it, so old links still work.
@@ -1429,6 +1429,13 @@ Built from `future-ideas.md` §9–§10. GIFs are frontend only; the image-capti
 - The GIPHY repo variables follow the repo's naming: `DEV_VITE_GIPHY_API_KEY` for dev, `VITE_GIPHY_API_KEY` for prod.
 
 **Found in review.** The renderer's 5-GIF cap counted tokens during render, so React's StrictMode double render hid the third GIF in dev; the cap now drops extra tokens from the body string before rendering (`capGiphyTokens`). Code comments cited `future-ideas.md`'s §9.x numbering as `frontend.md` sections; they cite §18 now.
+
+**Found in the second review.** **More GIFs** replaced the results instead of appending (the picker went to "loading" first, so there was no earlier page to merge). The open edition's draft preview showed raw `giphy:` tokens. A rate-limited embed's **Load GIF** was never enabled or wired, and the GIF menu item stayed disabled after the cooldown until something else re-rendered; `useGiphyCooldown()` now re-renders on its own. Every lookup failure read "GIF unavailable offline.", and with no API key the lookup still ran; offline and other failures now differ, and with no key there's no lookup. A GIF comment near 2000 characters failed with a 422, because the appended token wasn't counted. GIPHY titles containing `[`/`]` broke the token (`giphyToken` now replaces them). A GIF could be added to a read-only answer, and the composers' drop zone blocked dragging text into the textarea. Posting a GIF comment no longer sends every GIF on the page back to a spinner (`keepPreviousData`). One spec contradiction, settled by the code: §18.4 said the GIF item stays enabled while rate-limited so earlier picker results can still be picked, but the picker keeps no results between openings, so the item stays disabled and the doc now says so.
+
+**Owner changes after review.**
+- The fixed 10-minute cooldown is now a backoff: 10 s, 30 s, then doubling, capped at an hour, and reset by any successful call. When each pause ends, the refused lookup or search retries automatically, so the embed's **Load GIF** button is gone.
+- The copy now says GIFs are temporarily disabled because this site reached GIPHY's shared limit.
+- `plans/future-ideas.md` dropped its built entries (GIFs, the attach menu, the leaderboard and the group page tabs) and was renumbered. The leaderboard entry's open items moved to `frontend.md` §7.9, and its check-ins board moved to the check-ins idea.
 
 **Found taking the PR's screenshots.** No GIF ever rendered in the demo or mock builds: the mock IDs had underscores (`demo_party`), which the renderer rejects as GIPHY IDs are alphanumeric, and the generated stand-in GIF files were corrupt. The mock now uses two GIFs the owner picked from GIPHY, and a demo test checks a published answer's GIF shows. Separately, in the demo the banner sat inside the sticky app bar, making it taller than a page's sticky header, so the app bar showed under a pinned edition header; the banner now sits above the bar.
 

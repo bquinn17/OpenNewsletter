@@ -1,8 +1,12 @@
 import { useState, type ReactNode } from "react";
 import clsx from "clsx";
 import { isAllowedGiphyRating } from "../../giphy/giphyClient";
-import { useGiphyGif } from "../../giphy/GiphyLookupProvider";
-import { giphyLimitRemainingMs } from "../../state/giphyLimit";
+import { useGiphyGif, useGiphyReload } from "../../giphy/GiphyLookupProvider";
+import {
+  GIPHY_PAUSED_HEADLINE,
+  GIPHY_PAUSED_REASON,
+  useGiphyCooldown,
+} from "../../state/giphyLimit";
 import { prefersReducedMotion } from "../../utils/reducedMotion";
 import { Spinner } from "../ui/Spinner";
 
@@ -16,10 +20,6 @@ type Props = {
 /** A local demo/mock fixture is already an animated GIF file; real GIPHY gives an mp4. */
 function isAnimatedImageFile(url: string): boolean {
   return url.endsWith(".gif");
-}
-
-function minutesLeft(ms: number): number {
-  return Math.max(1, Math.ceil(ms / 60_000));
 }
 
 function PlaceholderCard({
@@ -47,6 +47,8 @@ function PlaceholderCard({
 /** Renders a `giphy:{id}` token (`docs/design/frontend.md` §18.3, §18.4). */
 export function GiphyEmbed({ id, alt, variant }: Props) {
   const entry = useGiphyGif(id);
+  const reload = useGiphyReload();
+  const { rateLimited, retryIn } = useGiphyCooldown();
   const [reduced] = useState(prefersReducedMotion);
   const [playing, setPlaying] = useState(!reduced);
 
@@ -66,13 +68,19 @@ export function GiphyEmbed({ id, alt, variant }: Props) {
   if (entry.status === "rate-limited") {
     return (
       <PlaceholderCard alt={alt} variant={variant}>
-        <p>GIF limit reached — it&apos;ll load later.</p>
-        <button
-          type="button"
-          disabled
-          className="mt-1 rounded-full bg-grape px-3 py-1 text-xs font-bold text-white disabled:opacity-40"
-        >
-          Load GIF · {minutesLeft(giphyLimitRemainingMs())} min
+        <p className="font-semibold">{GIPHY_PAUSED_HEADLINE}</p>
+        <p>{GIPHY_PAUSED_REASON}</p>
+        <p role="status">{rateLimited ? `Retrying in ${retryIn}…` : "Retrying…"}</p>
+      </PlaceholderCard>
+    );
+  }
+
+  if (entry.status === "offline") {
+    return (
+      <PlaceholderCard alt={alt} variant={variant}>
+        <p>GIF unavailable offline.</p>
+        <button type="button" onClick={reload} className="mt-1 text-xs font-bold text-grape">
+          Retry
         </button>
       </PlaceholderCard>
     );
@@ -81,7 +89,10 @@ export function GiphyEmbed({ id, alt, variant }: Props) {
   if (entry.status === "error") {
     return (
       <PlaceholderCard alt={alt} variant={variant}>
-        <p>GIF unavailable offline.</p>
+        <p>Couldn&apos;t load this GIF.</p>
+        <button type="button" onClick={reload} className="mt-1 text-xs font-bold text-grape">
+          Retry
+        </button>
       </PlaceholderCard>
     );
   }

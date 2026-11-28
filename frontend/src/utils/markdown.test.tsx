@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { capGiphyTokens, MarkdownBody, referencedImageIds, stripImageTokens } from "./markdown";
+import { capGiphyTokens, MarkdownBody, referencedImageIds, stripMediaTokens } from "./markdown";
 
 const { refreshMediaUrls } = vi.hoisted(() => ({ refreshMediaUrls: vi.fn() }));
 
@@ -149,13 +149,17 @@ describe("MarkdownBody with allowImages=false (comments, `docs/design/engagement
   });
 });
 
-describe("stripImageTokens", () => {
+describe("stripMediaTokens", () => {
   it("removes image tokens and collapses whitespace", () => {
-    expect(stripImageTokens("hello ![alt](image:abc)   world")).toBe("hello world");
+    expect(stripMediaTokens("hello ![alt](image:abc)   world")).toBe("hello world");
+  });
+
+  it("removes giphy tokens too", () => {
+    expect(stripMediaTokens("so true\n\n![party](giphy:abc123)")).toBe("so true");
   });
 
   it("leaves plain text untouched", () => {
-    expect(stripImageTokens("just text")).toBe("just text");
+    expect(stripMediaTokens("just text")).toBe("just text");
   });
 });
 

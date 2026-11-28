@@ -5,6 +5,7 @@ import rehypeSanitize, { defaultSchema, type Options as Schema } from "rehype-sa
 import clsx from "clsx";
 import { MediaImage } from "../components/ui/MediaImage";
 import { GiphyEmbed } from "../components/newsletter/GiphyEmbed";
+import { env } from "../env";
 import { GIPHY_ID_RE } from "../giphy/giphyClient";
 import { thumbSize } from "./media";
 
@@ -65,9 +66,9 @@ export function capGiphyTokens(body: string, max: number): string {
   return body.replace(GIPHY_TOKEN_RE, (token) => (seen++ < max ? token : ""));
 }
 
-/** `body` with every `![alt](image:{id})` token removed, whitespace collapsed. */
-export function stripImageTokens(body: string): string {
-  return body.replace(IMAGE_TOKEN_RE, "").replace(/\s+/g, " ").trim();
+/** `body` with every `![alt](image:{id})` and `![alt](giphy:{id})` token removed, whitespace collapsed. */
+export function stripMediaTokens(body: string): string {
+  return body.replace(IMAGE_TOKEN_RE, "").replace(GIPHY_TOKEN_RE, "").replace(/\s+/g, " ").trim();
 }
 
 export type MarkdownImage = {
@@ -127,6 +128,8 @@ function MarkdownImg({ src, alt }: ComponentProps<"img">) {
   if (src.startsWith("giphy:")) {
     const gifId = src.slice("giphy:".length);
     if (!GIPHY_ID_RE.test(gifId)) return null;
+    // No key in this build: the title, with no lookup (`docs/design/frontend.md` §18.5).
+    if (!env.giphyApiKey) return alt ? <span>{alt}</span> : null;
     return <GiphyEmbed id={gifId} alt={alt ?? ""} variant={giphyVariant} />;
   }
 

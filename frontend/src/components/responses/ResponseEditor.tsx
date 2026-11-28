@@ -3,9 +3,10 @@ import clsx from "clsx";
 import { api } from "../../api/client";
 import { env } from "../../env";
 import type { components } from "../../types/api";
-import type { GiphyGif } from "../../giphy/giphyClient";
+import { giphyToken, type GiphyGif } from "../../giphy/giphyClient";
 import { GiphyLookupProvider } from "../../giphy/GiphyLookupProvider";
-import { giphyLimitRemainingMs, useGiphyLimit } from "../../state/giphyLimit";
+import { giphyPausedSubtitle, useGiphyCooldown } from "../../state/giphyLimit";
+import { isFileDrag } from "../../utils/dragDrop";
 import { MarkdownBody, referencedGiphyIds } from "../../utils/markdown";
 import { AttachMenu, type AttachMenuHandle, type AttachMenuItem } from "./AttachMenu";
 import { GiphyPicker } from "./GiphyPicker";
@@ -64,10 +65,6 @@ function insertImageToken(
   return insertTokenAtCursor(body, `![](image:${imageId})`, textarea);
 }
 
-function minutesLeft(ms: number): number {
-  return Math.max(1, Math.ceil(ms / 60_000));
-}
-
 /** The markdown textarea + attach menu for a text response (`docs/design/frontend.md` §7.3, §8.4, §10). */
 export function ResponseEditor({
   groupId,
@@ -92,8 +89,7 @@ export function ResponseEditor({
   const readyIdsRef = useRef<Set<string>>(
     new Set((initialImages ?? []).filter((i) => i.status === "ready").map((i) => i.imageId)),
   );
-  const giphyUntil = useGiphyLimit((s) => s.until);
-  const giphyRateLimited = giphyUntil !== null && giphyUntil > Date.now();
+  const { rateLimited: giphyRateLimited, retryIn: giphyRetryIn } = useGiphyCooldown();
 
   const [liveImages, setLiveImages] = useState<UploaderImage[]>(() =>
     (initialImages ?? []).map((i) => ({
@@ -158,14 +154,21 @@ export function ResponseEditor({
 
   function handlePickGif(gif: GiphyGif) {
     setGifPickerOpen(false);
-    onBodyChange(
-      insertTokenAtCursor(body, `![${gif.title}](giphy:${gif.id})`, textareaRef.current),
-    );
+    if (readOnly) return;
+    onBodyChange(insertTokenAtCursor(body, giphyToken(gif), textareaRef.current));
+  }
+
+  // Only a file drag is ours: a text drag falls through to the textarea's own drop.
+  function handleDragOver(e: DragEvent<HTMLDivElement>) {
+    if (readOnly || !isFileDrag(e)) return;
+    e.preventDefault();
+    setDragOver(true);
   }
 
   function handleDrop(e: DragEvent<HTMLDivElement>) {
-    e.preventDefault();
     setDragOver(false);
+    if (readOnly || !isFileDrag(e)) return;
+    e.preventDefault();
     uploaderRef.current?.acceptFiles(Array.from(e.dataTransfer.files));
   }
 
@@ -187,7 +190,7 @@ export function ResponseEditor({
       subtitle: imagesAtLimit
         ? `${liveImages.length}/${MAX_IMAGES} images`
         : `${liveImages.length}/${MAX_IMAGES} images · up to 15 MB each`,
-      disabled: imagesAtLimit,
+      disabled: readOnly || imagesAtLimit,
       onSelect: () => uploaderRef.current?.openPicker(),
     },
   ];
@@ -197,11 +200,11 @@ export function ResponseEditor({
       icon: "GIF",
       label: "GIF",
       subtitle: giphyRateLimited
-        ? `GIF limit reached · try again in ${minutesLeft(giphyLimitRemainingMs())} min`
+        ? giphyPausedSubtitle(giphyRetryIn)
         : gifsAtLimit
           ? `${gifCount}/${MAX_GIFS_PER_ANSWER} GIFs`
           : "Search GIPHY",
-      disabled: gifsAtLimit || giphyRateLimited,
+      disabled: readOnly || gifsAtLimit || giphyRateLimited,
       onSelect: () => setGifPickerOpen(true),
     });
   }
@@ -212,10 +215,7 @@ export function ResponseEditor({
     <div className="mt-4 px-5">
       <div
         className="relative overflow-hidden rounded-3xl border border-line bg-white shadow-soft"
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDragOver(true);
-        }}
+        onDragOver={handleDragOver}
         onDragLeave={() => setDragOver(false)}
         onDrop={handleDrop}
       >

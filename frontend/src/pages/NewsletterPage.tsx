@@ -11,7 +11,7 @@ import { PollWidget } from "../components/newsletter/PollWidget";
 import { QuestionPrompt } from "../components/newsletter/QuestionPrompt";
 import { GiphyLookupProvider } from "../giphy/GiphyLookupProvider";
 import { cadenceNoun, editionLabel, formatInZone, shortCountdown } from "../utils/dates";
-import { referencedGiphyIds, stripImageTokens } from "../utils/markdown";
+import { referencedGiphyIds, stripMediaTokens } from "../utils/markdown";
 import { allQuestionsAnswered, isQuestionAnswered } from "../utils/responseProgress";
 import type { components } from "../types/api";
 
@@ -29,7 +29,7 @@ function draftPreview(question: S["OpenQuestionResponse"]): string | null {
     return option ? option.label : null;
   }
   if (!myResponse.body) return null;
-  const stripped = stripImageTokens(myResponse.body);
+  const stripped = stripMediaTokens(myResponse.body);
   if (!stripped) return null;
   return stripped.length > PREVIEW_MAX_CHARS
     ? `${stripped.slice(0, PREVIEW_MAX_CHARS).trimEnd()}…`

@@ -1,10 +1,25 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  GIPHY_COOLDOWN_MS,
+  formatRetryIn,
+  giphyBackoffMs,
   giphyLimitRemainingMs,
   isGiphyRateLimited,
+  MAX_BACKOFF_MS,
   useGiphyLimit,
 } from "./giphyLimit";
+
+describe("giphyBackoffMs (`docs/design/frontend.md` §18.4)", () => {
+  it("waits 10 s, then 30 s, then doubles", () => {
+    expect([1, 2, 3, 4, 5, 6].map(giphyBackoffMs)).toEqual([
+      10_000, 30_000, 60_000, 120_000, 240_000, 480_000,
+    ]);
+  });
+
+  it("caps at an hour", () => {
+    expect(giphyBackoffMs(9)).toBe(MAX_BACKOFF_MS);
+    expect(giphyBackoffMs(50)).toBe(MAX_BACKOFF_MS);
+  });
+});
 
 describe("giphyLimit", () => {
   afterEach(() => {
@@ -12,35 +27,51 @@ describe("giphyLimit", () => {
     vi.useRealTimers();
   });
 
-  it("starts with no cooldown active", () => {
+  it("starts with no pause active", () => {
     expect(isGiphyRateLimited()).toBe(false);
     expect(giphyLimitRemainingMs()).toBe(0);
   });
 
-  it("marks the shared cooldown active for the full window on a 429, from either caller", () => {
-    useGiphyLimit.getState().markRateLimited();
-    expect(isGiphyRateLimited()).toBe(true);
-    expect(giphyLimitRemainingMs()).toBeGreaterThan(GIPHY_COOLDOWN_MS - 1000);
-  });
-
-  it("re-enables after the cooldown elapses, without anyone calling clear", () => {
+  it("pauses for 10 s on a first 429, then re-enables without anyone calling clear", () => {
     vi.useFakeTimers();
     useGiphyLimit.getState().markRateLimited();
     expect(isGiphyRateLimited()).toBe(true);
+    expect(giphyLimitRemainingMs()).toBe(10_000);
 
-    vi.advanceTimersByTime(GIPHY_COOLDOWN_MS + 1);
+    vi.advanceTimersByTime(10_001);
 
     expect(isGiphyRateLimited()).toBe(false);
-    expect(giphyLimitRemainingMs()).toBe(0);
   });
 
-  it("a later 429 restarts the cooldown", () => {
+  it("each 429 in a row pauses longer", () => {
     vi.useFakeTimers();
     useGiphyLimit.getState().markRateLimited();
-    vi.advanceTimersByTime(GIPHY_COOLDOWN_MS + 1);
-    expect(isGiphyRateLimited()).toBe(false);
+    vi.advanceTimersByTime(10_001);
+    useGiphyLimit.getState().markRateLimited();
+    expect(giphyLimitRemainingMs()).toBe(30_000);
+    vi.advanceTimersByTime(30_001);
+    useGiphyLimit.getState().markRateLimited();
+    expect(giphyLimitRemainingMs()).toBe(60_000);
+  });
+
+  it("a successful call starts the backoff over", () => {
+    vi.useFakeTimers();
+    useGiphyLimit.getState().markRateLimited();
+    useGiphyLimit.getState().markRateLimited();
+    vi.advanceTimersByTime(30_001);
+    useGiphyLimit.getState().markSucceeded();
 
     useGiphyLimit.getState().markRateLimited();
-    expect(isGiphyRateLimited()).toBe(true);
+    expect(giphyLimitRemainingMs()).toBe(10_000);
+  });
+});
+
+describe("formatRetryIn", () => {
+  it("counts seconds under a minute and minutes above", () => {
+    expect(formatRetryIn(10_000)).toBe("10s");
+    expect(formatRetryIn(59_000)).toBe("59s");
+    expect(formatRetryIn(59_500)).toBe("1 min");
+    expect(formatRetryIn(60_001)).toBe("2 min");
+    expect(formatRetryIn(120_000)).toBe("2 min");
   });
 });

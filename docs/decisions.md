@@ -230,7 +230,7 @@ The deployed site serves a demo at `/demo`: the normal app on the in-memory mock
 
 **Why.** Measuring from the first manual publish rewards gaming it: start a draft the moment the edition opens, publish something thin immediately, then quietly flesh it out right up to the deadline — first-publish time says "early" while the member actually used the whole window. The last edit says what actually happened. It also means auto-published drafts no longer need special-casing out of the card: their `updated_at` already reflects whenever the member last touched them, unlike `published_at`, which for an auto-published draft is always the close time itself.
 
-**Where.** [`future-ideas.md` §11.1](../plans/future-ideas.md#111-the-cards) (the card, not yet built). The leaderboard's own timing is settled [below](#editions-answered-counted-at-close).
+**Where.** [`future-ideas.md` §8.1](../plans/future-ideas.md#81-the-cards) (the card, not yet built). The leaderboard's own timing is settled [below](#editions-answered-counted-at-close).
 
 <a id="editions-answered-counted-at-close"></a>
 ### `editions_answered` is counted at close, not at first publish
