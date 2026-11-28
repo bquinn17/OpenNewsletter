@@ -75,6 +75,18 @@ pub fn poll_options(
     }
 }
 
+/// `anonymousVotes=true` only makes sense for a poll; a text question has no
+/// votes to hide (`docs/design/engagement.md` §3.5).
+pub fn anonymous_votes(kind: QuestionKind, anonymous_votes: bool) -> Result<(), ApiError> {
+    if kind == QuestionKind::Text && anonymous_votes {
+        return Err(ApiError::invalid_field(
+            "anonymousVotes",
+            "anonymousVotes must be false for kind=text",
+        ));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -107,6 +119,19 @@ mod tests {
         let err = poll_options(QuestionKind::Text, Some(&[opt("Mt Si")]))
             .expect_err("text must not carry pollOptions");
         assert_eq!(err.code, ApiErrorCode::ValidationFailed);
+    }
+
+    #[test]
+    fn anonymous_votes_is_rejected_on_text() {
+        let err = anonymous_votes(QuestionKind::Text, true).expect_err("text has no votes");
+        assert_eq!(err.code, ApiErrorCode::ValidationFailed);
+    }
+
+    #[test]
+    fn anonymous_votes_is_allowed_on_polls_and_when_false() {
+        assert!(anonymous_votes(QuestionKind::Poll, true).is_ok());
+        assert!(anonymous_votes(QuestionKind::Poll, false).is_ok());
+        assert!(anonymous_votes(QuestionKind::Text, false).is_ok());
     }
 
     #[test]

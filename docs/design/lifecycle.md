@@ -170,6 +170,16 @@ for (idx, c) in enumerate(chosen):
         isAnonymous: c.isAnonymous,
         lockedAt: now,
     })
+# Every edition also gets the standing question, last (§14)
+locked.append({
+    questionId: new_id(),
+    kind: "text",
+    prompt: STANDING_QUESTION_PROMPT,
+    displayOrder: len(chosen),
+    submittedBy: None,
+    isAnonymous: False,
+    lockedAt: now,
+})
 
 # Single TransactWriteItems
 items = [
@@ -182,7 +192,7 @@ items = [
     *[Put(LockedQuestion(...)) for each in locked],
     # Leaderboard: one per distinct suggester of a non-anonymous promoted question
     *[Update(MemberStats(nl.groupId, u), Add: questionsAsked=n)
-      for (u, n) in count_by(submittedBy, [l for l in locked if not l.isAnonymous])],
+      for (u, n) in count_by(submittedBy, [l for l in locked if l.submittedBy and not l.isAnonymous])],
 ]
 write_transact(items)
 
@@ -195,46 +205,53 @@ fanout_cycle_open_notification(nl)   # see docs/design/notifications.md
 
 If `TransactWriteItems` fails because the cycle's status changed concurrently (another tick in-flight), this run drops the item — the other run owns the transition.
 
-If `chosen` is empty (no candidate questions submitted): the cycle still transitions to `open` with `lockedQuestionIds = []`. The UI shows an empty state ("Nobody suggested questions this month — see you next time!"). Members still get the cycle-open notification but it includes a note. The cycle then auto-publishes 7 days later ([D3](../decisions.md#d3)) as an empty edition.
+If `chosen` is empty (no candidate questions submitted): the cycle still transitions to `open`, with the standing question (§14) as its only locked question, and members can answer it as usual. The cycle then publishes at close ([D3](../decisions.md#d3)) like any other.
 
 ### 5.3 `publish(nl)`
 
-**Auto-publish non-empty drafts first** ([D2](../decisions.md#d2); [`data-model.md` §4](data-model.md#4-transactional-invariants) #4a). This step runs **before** the status-flip transaction below, and is the reason `publish(nl)` is crash-safe/idempotent across re-runs:
+**Auto-publish non-empty drafts and count `editions_answered` first** ([D2](../decisions.md#d2); [`data-model.md` §4](data-model.md#4-transactional-invariants) #4a). This step runs **before** the status-flip transaction below, and is the reason `publish(nl)` is crash-safe/idempotent across re-runs:
 
 ```
+def is_non_empty(answer):
+    return ((answer.kind == "text" and (answer.body.strip() or answer.imageMediaIds)) or
+            (answer.kind == "poll" and answer.pollOptionId is not None))
+
+answerers = {}
 for q in locked_questions(nl):
     for answer in query_answers(nl.groupId, nl.cycleId, q.questionId):   # AP14
-        if answer.status != "draft":
+        if not is_non_empty(answer):
+            continue   # empty drafts stay draft forever (§7; data-model.md §7);
+                       # an emptied published answer stays published but isn't counted
+        if answer.status == "published":
+            answerers.add(answer.userId)
             continue
-        is_non_empty = (
-            (q.kind == "text" and (answer.body.strip() or answer.imageMediaIds)) or
-            (q.kind == "poll" and answer.pollOptionId is not None)
-        )
-        if not is_non_empty:
-            continue   # empty drafts stay draft forever (§7; data-model.md §7)
-        # One TransactWriteItems PER DRAFT, not one big transaction for the
-        # whole cycle: members × questions rows can exceed the 100-item cap.
-        publish_draft = Update(answer,
-            Condition: status="draft",
-            Set: status="published", publishedAt=nl.responseCloseAt)
+        # One write PER DRAFT, not one big transaction for the whole cycle:
+        # members × questions rows can exceed the 100-item cap.
         try:
-            TransactWriteItems([publish_draft,
-                                *editions_answered_bump(answer.userId, nl.cycleId)])  # same guard as data-model.md §4 #4
-        except TransactionCanceled as e:
-            if e.only_failed("editions_answered_bump"):
-                # member already counted this cycle: publish without the bump
-                TransactWriteItems([publish_draft])
-            elif e.failed("publish_draft"):
-                pass   # already published by an earlier pass (crash-recovery re-run): harmless
-            else:
-                raise
+            Update(answer,
+                Condition: status="draft",
+                Set: status="published", publishedAt=nl.responseCloseAt)
+        except ConditionalCheckFailed:
+            pass   # already published by an earlier or concurrent pass: harmless
+        answerers.add(answer.userId)
+
+for user in answerers:
+    try:
+        Update(MemberStats(nl.groupId, user),
+            Set: lastAnsweredCycle=nl.cycleId, Add: editionsAnswered 1,
+            Condition: attribute_not_exists(lastAnsweredCycle) OR lastAnsweredCycle <> nl.cycleId)
+    except ConditionalCheckFailed:
+        pass   # counted by an earlier pass
 ```
+
+A draft whose only content is images that have since been deleted is skipped, neither published nor counted. Any other error publishing a draft or counting a member is logged and counts as a failed sweep, which keeps the cycle `open` for the next tick (both writes are idempotent, so the retry is safe). After `AUTO_PUBLISH_MAX_FAILED_SWEEPS` failed sweeps the cycle publishes anyway, without the writes that kept failing. `scripts/backfill_member_stats.py` repairs a missed count. Nothing bumps `editionsAnswered` while the response window is open, so the leaderboard shows an edition's answers only once it's out ([decision](../decisions.md#editions-answered-counted-at-close)).
 
 **Then settle the leaderboard streaks** ([`data-model.md` §2.17](data-model.md#217-memberstats)). By now the set of authors is final:
 
 ```
 if nl.lockedQuestionIds is empty:
-    skip   # an empty edition (§9) neither extends nor breaks a streak
+    skip   # an edition with no questions at all neither extends nor breaks a streak;
+           # every edition gets the standing question (§14), so only older rows are empty
 authors = { a.userId for every published answer in the sweep's AP14 reads,
             plus every draft the sweep published or found already published }
 stats = query AP23   # pk=GROUP#{g}#STATS, one paginated read
@@ -317,21 +334,13 @@ The next cycle is anchored on the current cycle's **`cycleId`**, not on one of i
 
 ### 5.5 Time math (Rust)
 
-Use `chrono` + `chrono-tz` in the persistence/shared crates:
+All wall-clock math lives in `shared::cycle_time` and covers both cadences. It uses `jiff`: civil dates and times for the local calendar, and `jiff::tz::TimeZone` for the group's `timezone`, with the IANA database compiled into the binary ([`decisions.md`](../decisions.md#jiff)). `shared::cycle_time::time_zone` is the one lookup, and it matches IANA names exactly, case included.
 
-```rust
-use chrono::{DateTime, Utc, TimeZone, Datelike};
-use chrono_tz::Tz;
+The contract: `responseOpenAt` is exactly midnight local on the 1st (weekly: the configured local weekday and time, §13.1), and the UTC offset adjusts naturally across DST. Turning a local date and time into an instant follows two rules:
+- **Ambiguous** (a DST fall-back repeats the hour): the earliest instant.
+- **Nonexistent** (a spring-forward skips it): step forward in whole hours from the requested time to the first local time that exists, carrying into the next day if the gap runs past midnight.
 
-pub fn first_day_of_next_month_local(after_utc: DateTime<Utc>, tz: Tz) -> DateTime<Utc> {
-    let local = after_utc.with_timezone(&tz);
-    let (y, m) = if local.month() == 12 { (local.year() + 1, 1) } else { (local.year(), local.month() + 1) };
-    let next_local = tz.with_ymd_and_hms(y, m, 1, 0, 0, 0).unwrap();
-    next_local.with_timezone(&Utc)
-}
-```
-
-DST transitions in the group's timezone are handled by `chrono-tz`. The contract: `responseOpenAt` is exactly midnight local on the 1st (weekly: the configured local weekday and time, §13.1); the UTC offset adjusts naturally. The real implementation lives in `shared::cycle_time` and covers both cadences.
+Neither case can panic.
 
 ---
 
@@ -370,7 +379,7 @@ The simpler rule is intentional: every member's vote counts equally and the sche
 
 ## 9. Empty-cycle edge cases
 
-- **No candidate questions, no votes**: cycle transitions to `open` with empty `lockedQuestionIds`; transitions to `published` empty 7 days later ([D3](../decisions.md#d3)). The UI renders an empty-state for both.
+- **No candidate questions, no votes**: cycle transitions to `open` with only the standing question (§14), and publishes at close ([D3](../decisions.md#d3)) with whatever answers it got.
 - **No responses**: cycle transitions to `published` with no answers (the auto-publish sweep in §5.3 has nothing non-empty to find). UI renders "No one responded this month." There is nothing to comment on or react to: engagement targets published text answers only ([`api.md` §8](api.md#8-engagement-routes-comments--reactions), [`engagement.md` §3](engagement.md#3-polls)).
 - **Group with 1 member**: works fine. The member can vote on their own questions, write their own answers, comment on themselves. Slightly silly, never broken.
 
@@ -400,7 +409,7 @@ General strategy in [`testing-and-ci.md`](../development/testing-and-ci.md). The
 7. Concurrent vote casting + admin candidate deletion produces consistent state: `backend/crates/persistence/tests/lifecycle.rs::concurrent_vote_and_admin_delete_leave_the_store_consistent`.
 8. DST transition: a group in `America/New_York` with `responseOpenAt` on 2026-03-01 lands at the right UTC instant given the spring-forward boundary. `backend/crates/shared/src/cycle_time.rs` (`mod tests`) `::dst_spring_forward_boundary_is_respected`; `backend/crates/persistence/tests/lifecycle.rs::create_next_voting_cycle_lands_on_the_correct_utc_instant_across_the_dst_boundary`.
 9. A 28-day window opening Feb 1 in a non-leap year seeds a March cycle, not April (§5.4): `backend/crates/shared/src/cycle_time.rs` (`mod tests`) `::a_full_length_february_window_does_not_skip_march`.
-10. Auto-publish ([D2](../decisions.md#d2)): at close, a non-empty text draft and a non-empty poll draft both end up `published` with `publishedAt = responseCloseAt` and the `editionsAnswered` bump applied once; an empty draft stays `draft`; a crash between two drafts' auto-publish transactions (simulated by killing the tick mid-sweep) leaves the cycle `open`, and a re-run completes the remaining drafts without double-bumping `editionsAnswered` for the ones already flipped. `backend/crates/lambda-cycle-tick/tests/auto_publish.rs::auto_publish_counts_each_member_s_edition_exactly_once`, `::a_tick_that_crashed_mid_sweep_is_finished_by_the_next_without_double_counting`, `::a_departed_member_s_draft_publishes_and_counts_without_recreating_their_membership`, `::a_broken_draft_holds_the_cycle_for_a_few_ticks_then_is_skipped`.
+10. Auto-publish ([D2](../decisions.md#d2)): at close, a non-empty text draft and a non-empty poll draft both end up `published` with `publishedAt = responseCloseAt` and the `editionsAnswered` bump applied once; an empty draft stays `draft`; a published answer emptied before close stays published but isn't counted; a manual `publish: true` save bumps nothing; a crash between two drafts' auto-publish transactions (simulated by killing the tick mid-sweep) leaves the cycle `open`, and a re-run completes the remaining drafts without double-bumping `editionsAnswered` for the ones already flipped. `backend/crates/lambda-cycle-tick/tests/auto_publish.rs::auto_publish_counts_each_member_s_edition_exactly_once`, `::a_tick_that_crashed_mid_sweep_is_finished_by_the_next_without_double_counting`, `::a_departed_member_s_draft_publishes_and_counts_without_recreating_their_membership`, `::a_broken_draft_holds_the_cycle_for_a_few_ticks_then_is_skipped`, `::a_published_answer_emptied_before_close_is_not_counted`; `backend/crates/persistence/tests/responses.rs::save_response_with_publish_sets_published_at_but_does_not_bump_editions_answered`, `::bump_editions_answered_counts_the_same_cycle_once`.
 
 (There is deliberately no "admin curation override" test — that feature does not exist; see §7.)
 
@@ -463,3 +472,11 @@ A weekly window equal to the period (7 days) is allowed: cycle N closes at the s
 ### 13.4 Labels
 
 On a monthly deployment, the SPA names an edition by month ("October 2026"). On a weekly one, it names an edition by its publication date ("Nov 15, 2026"): `publishedAt` once published, and the scheduled `responseCloseAt` before that ([`frontend.md` §14a](frontend.md#14a-client-derived-display-data-not-api-fields)).
+
+## 14. The standing question
+
+Every edition ends with the same free-response question, after the promoted candidates. Its full prompt is written once, in [`shared/standing-question.txt`](../../shared/standing-question.txt). The backend embeds it as `shared::config::STANDING_QUESTION_PROMPT`, and the frontend's demo data imports the same file.
+
+- **Created at promotion.** `promote_and_open` (§5.2) appends it as a `text` `LockedQuestion` with a fresh `question_id` and `display_order` equal to the number of promoted candidates, so it is always last. It is added even when no candidate was promoted, and it doesn't count toward `questionsPerCycle`.
+- **Nobody asked it.** Its `submitted_by` is absent ([`data-model.md` §2.8](data-model.md#28-locked-question)), so the API returns `askedBy: null` and `isAnonymous: false`, plus `isStanding: true` ([`api.md` §5.2](api.md#52-get-groupsgroupidnewsletterscycleid)). It adds nothing to any member's `questions_asked`.
+- **Otherwise an ordinary text question.** Answers to it autosave, publish at close, count toward `editions_answered`, and take comments and reactions like any other.

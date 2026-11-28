@@ -23,11 +23,11 @@ type Props = {
  */
 export function OpenEditionHero({ groupId, timezone, frequency, gradient, newsletter }: Props) {
   const { title, tileTop, tileBottom } = editionLabel(newsletter, timezone, frequency);
-  const remaining = Math.max(newsletter.questionCount - newsletter.myPublishedCount, 0);
+  const remaining = Math.max(newsletter.questionCount - newsletter.myAnsweredCount, 0);
   const allAnswered = remaining === 0;
   const pct =
     newsletter.questionCount > 0
-      ? Math.round((newsletter.myPublishedCount / newsletter.questionCount) * 100)
+      ? Math.round((newsletter.myAnsweredCount / newsletter.questionCount) * 100)
       : 0;
   const countdown = `${shortCountdown(newsletter.responseCloseAt)} left`;
   const cta = allAnswered ? "Open the edition" : `Answer ${remaining} more`;
@@ -36,7 +36,7 @@ export function OpenEditionHero({ groupId, timezone, frequency, gradient, newsle
     <Link
       to={`/g/${groupId}/n/${newsletter.cycleId}`}
       viewTransition
-      aria-label={`${title} · ${countdown} · you've published ${newsletter.myPublishedCount} of ${newsletter.questionCount}. ${cta}`}
+      aria-label={`${title} · ${countdown} · you've answered ${newsletter.myAnsweredCount} of ${newsletter.questionCount}. ${cta}`}
       className={clsx(
         "block rounded-3xl p-5 shadow-pop transition motion-safe:active:scale-[.97]",
         gradientClasses(gradient),
@@ -61,7 +61,7 @@ export function OpenEditionHero({ groupId, timezone, frequency, gradient, newsle
       <div className="mt-4">
         <div className="flex items-center justify-between text-xs font-semibold opacity-90">
           <span>
-            {newsletter.myPublishedCount} of {newsletter.questionCount} answered
+            {newsletter.myAnsweredCount} of {newsletter.questionCount} answered
           </span>
           <span>{pct}%</span>
         </div>

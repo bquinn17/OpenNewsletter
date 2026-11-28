@@ -5,13 +5,13 @@ use crate::state::AppState;
 use domain::api::{
     AskedBy, CandidateItemResponse, CommentImageResponse, CommentResponse, MyResponseSummary,
     NewsletterDetailResponse, NewsletterListResponse, NewsletterSummary, OpenQuestionResponse,
-    PollOptionResponse, PublishedAnswerResponse, PublishedImageResponse,
+    PollOptionResponse, PollVoter, PublishedAnswerResponse, PublishedImageResponse,
     PublishedPollOptionResponse, PublishedQuestionResponse,
 };
 use domain::{
-    ApiError, ApiErrorCode, CandidateQuestion, Comment, CycleId, GroupId, GroupMembership, ImageId,
-    ImageMedia, LockedQuestion, Newsletter, NewsletterStatus, PollOptionId, QuestionId,
-    QuestionKind, Reaction, ResponseStatus, Role, User, UserId,
+    ApiError, ApiErrorCode, CandidateQuestion, Comment, CycleId, GroupId, ImageId, ImageMedia,
+    LockedQuestion, Newsletter, NewsletterStatus, PollOptionId, QuestionId, QuestionKind, Reaction,
+    ResponseStatus, User, UserId,
 };
 use futures::future::try_join_all;
 use futures::{stream, StreamExt, TryStreamExt};
@@ -57,9 +57,11 @@ pub async fn list_newsletters(
                     ApiError::internal("failed to load your responses")
                 })?;
         let count = |status| my_responses.iter().filter(|r| r.status == status).count() as u32;
+        let answered = my_responses.iter().filter(|r| r.is_non_empty()).count() as u32;
         Ok::<_, ApiError>((
             count(ResponseStatus::Draft),
             count(ResponseStatus::Published),
+            answered,
         ))
     }))
     .await?;
@@ -68,7 +70,7 @@ pub async fn list_newsletters(
         .into_iter()
         .zip(counts)
         .map(
-            |(nl, (my_draft_count, my_published_count))| NewsletterSummary {
+            |(nl, (my_draft_count, my_published_count, my_answered_count))| NewsletterSummary {
                 question_count: nl.locked_question_ids.len() as u32,
                 cycle_id: nl.cycle_id,
                 status: nl.status,
@@ -77,6 +79,7 @@ pub async fn list_newsletters(
                 published_at: nl.published_at,
                 my_draft_count,
                 my_published_count,
+                my_answered_count,
             },
         )
         .collect();
@@ -91,7 +94,7 @@ pub async fn get_newsletter_detail(
     group_id: &GroupId,
     cycle_id: &CycleId,
 ) -> Result<NewsletterDetailResponse, ApiError> {
-    let membership = auth::require_membership(&state.repo, caller, group_id, false).await?;
+    auth::require_membership(&state.repo, caller, group_id, false).await?;
     let nl = newsletters::get_newsletter(&state.repo, group_id, cycle_id)
         .await
         .map_err(|e| {
@@ -101,13 +104,9 @@ pub async fn get_newsletter_detail(
         .ok_or_else(|| ApiError::not_found("newsletter not found"))?;
 
     match nl.status {
-        NewsletterStatus::Voting => {
-            voting_detail(state, caller, &membership, group_id, cycle_id).await
-        }
-        NewsletterStatus::Open => open_detail(state, caller, &membership, group_id, &nl).await,
-        NewsletterStatus::Published => {
-            published_detail(state, caller, &membership, group_id, &nl).await
-        }
+        NewsletterStatus::Voting => voting_detail(state, caller, group_id, cycle_id).await,
+        NewsletterStatus::Open => open_detail(state, caller, group_id, &nl).await,
+        NewsletterStatus::Published => published_detail(state, caller, group_id, &nl).await,
         NewsletterStatus::Archived => Err(ApiError::new(
             ApiErrorCode::NewsletterArchived,
             "this edition has been archived",
@@ -118,7 +117,6 @@ pub async fn get_newsletter_detail(
 async fn voting_detail(
     state: &AppState,
     caller: &UserId,
-    membership: &GroupMembership,
     group_id: &GroupId,
     cycle_id: &CycleId,
 ) -> Result<NewsletterDetailResponse, ApiError> {
@@ -142,7 +140,6 @@ async fn voting_detail(
         })?;
     let voted_ids: HashSet<QuestionId> = my_votes.into_iter().map(|v| v.question_id).collect();
 
-    let is_admin = membership.role == Role::Admin;
     let submitter_ids: Vec<UserId> = pool
         .iter()
         .map(|c| c.submitted_by.clone())
@@ -154,7 +151,7 @@ async fn voting_detail(
     let mut candidates = Vec::with_capacity(pool.len());
     for c in pool {
         let voted_by_me = voted_ids.contains(&c.question_id);
-        candidates.push(candidate_item(state, caller, is_admin, &profiles, c, voted_by_me).await?);
+        candidates.push(candidate_item(state, &profiles, c, voted_by_me).await?);
     }
 
     Ok(NewsletterDetailResponse::Voting { candidates })
@@ -163,7 +160,6 @@ async fn voting_detail(
 async fn open_detail(
     state: &AppState,
     caller: &UserId,
-    membership: &GroupMembership,
     group_id: &GroupId,
     nl: &Newsletter,
 ) -> Result<NewsletterDetailResponse, ApiError> {
@@ -181,12 +177,11 @@ async fn open_detail(
         .map(|r| (r.question_id.clone(), r))
         .collect();
 
-    let is_admin = membership.role == Role::Admin;
     let profiles = load_profiles(
         state,
         &locked
             .iter()
-            .map(|l| l.submitted_by.clone())
+            .filter_map(|l| l.submitted_by.clone())
             .collect::<HashSet<_>>()
             .into_iter()
             .collect::<Vec<_>>(),
@@ -195,8 +190,10 @@ async fn open_detail(
 
     let mut questions_out = Vec::with_capacity(locked.len());
     for lq in locked {
-        let asked_by = locked_asked_by(state, caller, is_admin, &lq, &profiles).await?;
+        let is_standing = lq.is_standing();
+        let asked_by = locked_asked_by(state, &lq, &profiles).await?;
         let poll_options = poll_option_responses(&lq.poll_options);
+        let anonymous_votes = (lq.kind == QuestionKind::Poll).then_some(lq.anonymous_votes);
         let my_response = by_question
             .remove(&lq.question_id)
             .map(|r| MyResponseSummary {
@@ -215,7 +212,9 @@ async fn open_detail(
             display_order: lq.display_order,
             asked_by,
             is_anonymous: lq.is_anonymous,
+            is_standing,
             poll_options,
+            anonymous_votes,
             my_response,
         });
     }
@@ -235,7 +234,6 @@ async fn open_detail(
 async fn published_detail(
     state: &AppState,
     caller: &UserId,
-    membership: &GroupMembership,
     group_id: &GroupId,
     nl: &Newsletter,
 ) -> Result<NewsletterDetailResponse, ApiError> {
@@ -251,7 +249,10 @@ async fn published_detail(
 
     // One pass over the text questions' answers collects everything they
     // hydrate: engagement keys, answer authors and answer images.
-    let mut user_ids: HashSet<UserId> = locked.iter().map(|l| l.submitted_by.clone()).collect();
+    let mut user_ids: HashSet<UserId> = locked
+        .iter()
+        .filter_map(|l| l.submitted_by.clone())
+        .collect();
     let mut image_ids: HashSet<ImageId> = HashSet::new();
     let mut text_answers: Vec<(QuestionId, UserId)> = Vec::new();
     for (lq, answers) in locked.iter().zip(&answers_per_question) {
@@ -262,6 +263,11 @@ async fn published_detail(
             text_answers.push((lq.question_id.clone(), r.user_id.clone()));
             user_ids.insert(r.user_id.clone());
             image_ids.extend(r.image_media_ids.iter().cloned());
+        }
+    }
+    for (lq, answers) in locked.iter().zip(&answers_per_question) {
+        if lq.kind == QuestionKind::Poll && !lq.anonymous_votes {
+            user_ids.extend(answers.iter().map(|r| r.user_id.clone()));
         }
     }
     let engagement = load_engagement(state, group_id, cycle_id, text_answers).await?;
@@ -280,10 +286,10 @@ async fn published_detail(
         load_images(state, group_id, cycle_id, &image_ids),
     )?;
 
-    let is_admin = membership.role == Role::Admin;
     let mut questions_out = Vec::with_capacity(locked.len());
     for (lq, answers) in locked.into_iter().zip(answers_per_question) {
-        let asked_by = locked_asked_by(state, caller, is_admin, &lq, &profiles).await?;
+        let asked_by = locked_asked_by(state, &lq, &profiles).await?;
+        let is_standing = lq.is_standing();
         let question = match lq.kind {
             QuestionKind::Text => {
                 published_text_question(
@@ -291,6 +297,7 @@ async fn published_detail(
                     caller,
                     lq,
                     asked_by,
+                    is_standing,
                     answers,
                     &engagement,
                     &profiles,
@@ -298,7 +305,9 @@ async fn published_detail(
                 )
                 .await?
             }
-            QuestionKind::Poll => published_poll_question(caller, lq, asked_by, answers),
+            QuestionKind::Poll => {
+                published_poll_question(caller, lq, asked_by, is_standing, answers, &profiles)?
+            }
         };
         questions_out.push(question);
     }
@@ -317,6 +326,7 @@ async fn published_text_question(
     caller: &UserId,
     lq: LockedQuestion,
     asked_by: Option<AskedBy>,
+    is_standing: bool,
     answers: Vec<domain::Response>,
     engagement: &EngagementByAnswer,
     profiles: &HashMap<UserId, User>,
@@ -365,18 +375,61 @@ async fn published_text_question(
         display_order: lq.display_order,
         asked_by,
         is_anonymous: lq.is_anonymous,
+        is_standing,
         answers: Some(answers_out),
         options: None,
+        anonymous_votes: None,
         my_vote_option_id: None,
     })
+}
+
+/// Who picked each option, for a poll that is not anonymous. Empty for an
+/// anonymous poll, so who voted never leaves the backend
+/// (`docs/design/engagement.md` §3.5).
+fn poll_voters(
+    lq: &LockedQuestion,
+    answers: &[domain::Response],
+    profiles: &HashMap<UserId, User>,
+) -> Result<HashMap<PollOptionId, Vec<PollVoter>>, ApiError> {
+    let mut by_option: HashMap<PollOptionId, Vec<PollVoter>> = HashMap::new();
+    if lq.anonymous_votes {
+        return Ok(by_option);
+    }
+    for r in answers {
+        let Some(option_id) = &r.poll_option_id else {
+            continue;
+        };
+        let voter = profiles
+            .get(&r.user_id)
+            .ok_or_else(|| ApiError::internal("poll vote references a missing user profile"))?;
+        by_option
+            .entry(option_id.clone())
+            .or_default()
+            .push(PollVoter {
+                user_id: r.user_id.clone(),
+                display_name: voter.display_name.clone(),
+            });
+    }
+    for voters in by_option.values_mut() {
+        voters.sort_by(|a, b| {
+            a.display_name
+                .to_lowercase()
+                .cmp(&b.display_name.to_lowercase())
+                .then_with(|| a.user_id.as_str().cmp(b.user_id.as_str()))
+        });
+    }
+    Ok(by_option)
 }
 
 fn published_poll_question(
     caller: &UserId,
     lq: LockedQuestion,
     asked_by: Option<AskedBy>,
+    is_standing: bool,
     answers: Vec<domain::Response>,
-) -> PublishedQuestionResponse {
+    profiles: &HashMap<UserId, User>,
+) -> Result<PublishedQuestionResponse, ApiError> {
+    let mut voters = poll_voters(&lq, &answers, profiles)?;
     let mut tallies: HashMap<PollOptionId, u32> = HashMap::new();
     let mut my_vote_option_id = None;
     for r in answers {
@@ -395,25 +448,29 @@ fn published_poll_question(
         .into_iter()
         .map(|o| {
             let vote_count = tallies.get(&o.option_id).copied().unwrap_or(0);
+            let option_voters = voters.remove(&o.option_id).unwrap_or_default();
             PublishedPollOptionResponse {
                 option_id: o.option_id,
                 label: o.label,
                 vote_count,
+                voters: option_voters,
             }
         })
         .collect();
 
-    PublishedQuestionResponse {
+    Ok(PublishedQuestionResponse {
         question_id: lq.question_id,
         kind: lq.kind,
         prompt: lq.prompt,
         display_order: lq.display_order,
         asked_by,
         is_anonymous: lq.is_anonymous,
+        is_standing,
         answers: None,
         options: Some(options),
+        anonymous_votes: Some(lq.anonymous_votes),
         my_vote_option_id,
-    }
+    })
 }
 
 // ---------- shared helpers ----------
@@ -555,7 +612,6 @@ async fn comment_response(
                     thumb_url: urls.thumb_url,
                     width: urls.width,
                     height: urls.height,
-                    caption: img.caption.clone(),
                 })
         }
         None => None,
@@ -592,14 +648,12 @@ fn poll_option_responses(
 
 async fn candidate_item(
     state: &AppState,
-    caller: &UserId,
-    is_admin: bool,
     profiles: &HashMap<UserId, User>,
     candidate: CandidateQuestion,
     voted_by_me: bool,
 ) -> Result<CandidateItemResponse, ApiError> {
-    let visible = !candidate.is_anonymous || is_admin || candidate.submitted_by == *caller;
-    let asked_by = match visible
+    // An anonymous question carries no name for anyone (`docs/design/api.md` §6.1).
+    let asked_by = match (!candidate.is_anonymous)
         .then(|| profiles.get(&candidate.submitted_by))
         .flatten()
     {
@@ -615,24 +669,28 @@ async fn candidate_item(
         poll_options,
         asked_by,
         is_anonymous: candidate.is_anonymous,
+        anonymous_votes: (candidate.kind == QuestionKind::Poll)
+            .then_some(candidate.anonymous_votes),
         vote_count: candidate.vote_count,
         voted_by_me,
         submitted_at: candidate.submitted_at,
     })
 }
 
+/// The asker of a locked question, or `None` when it was asked anonymously:
+/// nobody, admins included, sees who asked it (`docs/design/api.md` §6.1).
 async fn locked_asked_by(
     state: &AppState,
-    caller: &UserId,
-    is_admin: bool,
     lq: &LockedQuestion,
     profiles: &HashMap<UserId, User>,
 ) -> Result<Option<AskedBy>, ApiError> {
-    let visible = !lq.is_anonymous || is_admin || lq.submitted_by == *caller;
-    if !visible {
+    let Some(submitted_by) = &lq.submitted_by else {
+        return Ok(None);
+    };
+    if lq.is_anonymous {
         return Ok(None);
     }
-    match profiles.get(&lq.submitted_by) {
+    match profiles.get(submitted_by) {
         Some(user) => Ok(Some(to_asked_by(state, user).await?)),
         None => Ok(None),
     }

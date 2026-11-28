@@ -5,14 +5,13 @@ use crate::state::AppState;
 use crate::validation;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
-use chrono::Utc;
 use domain::api::{
     AskedBy, CandidateItemResponse, CandidateListResponse, CandidateVoteResponse,
     CreateCandidateRequest, PollOptionResponse,
 };
 use domain::{
-    ApiError, ApiErrorCode, CandidateQuestion, CandidateVote, CycleId, GroupId, QuestionId, Role,
-    User, UserId,
+    ApiError, ApiErrorCode, CandidateQuestion, CandidateVote, CycleId, GroupId, QuestionId,
+    QuestionKind, Timestamp, User, UserId,
 };
 use persistence::questions::VoteTxError;
 use persistence::{auth, groups, newsletters, questions, users, RepoError};
@@ -54,7 +53,7 @@ pub async fn list_candidates(
     limit: u32,
     cursor: Option<&str>,
 ) -> Result<CandidateListResponse, ApiError> {
-    let membership = auth::require_membership(&state.repo, caller, group_id, false).await?;
+    auth::require_membership(&state.repo, caller, group_id, false).await?;
     let group = load_group(state, group_id).await?;
     let next_cycle = require_voting_cycle(state, group_id).await?;
 
@@ -84,13 +83,12 @@ pub async fn list_candidates(
     let voted_ids: HashSet<QuestionId> = my_votes.iter().map(|v| v.question_id.clone()).collect();
     let my_vote_count = my_votes.len() as u32;
 
-    let is_admin = membership.role == Role::Admin;
     let profiles = load_submitter_profiles(state, &page).await?;
 
     let mut items = Vec::with_capacity(page.len());
     for c in page {
         let voted_by_me = voted_ids.contains(&c.question_id);
-        items.push(to_candidate_item(state, caller, is_admin, &profiles, c, voted_by_me).await?);
+        items.push(to_candidate_item(state, &profiles, c, voted_by_me).await?);
     }
 
     Ok(CandidateListResponse {
@@ -114,6 +112,7 @@ pub async fn create_candidate(
 
     let prompt = validation::prompt(&request.prompt)?;
     let poll_options = validation::poll_options(request.kind, request.poll_options.as_deref())?;
+    validation::anonymous_votes(request.kind, request.anonymous_votes)?;
 
     let candidate = CandidateQuestion {
         question_id: QuestionId::generate(),
@@ -125,7 +124,8 @@ pub async fn create_candidate(
         vote_count: 0,
         submitted_by: caller.clone(),
         is_anonymous: request.is_anonymous,
-        submitted_at: Utc::now(),
+        anonymous_votes: request.anonymous_votes,
+        submitted_at: Timestamp::now(),
     };
 
     questions::put_candidate(&state.repo, &candidate)
@@ -135,11 +135,11 @@ pub async fn create_candidate(
             ApiError::internal("failed to create candidate question")
         })?;
 
-    // The submitter always sees their own attribution, even when isAnonymous=true (§6.2).
+    // An anonymous question carries no name, even back to its submitter (§6.1).
     let submitter = load_user(state, caller).await?;
     let mut profiles = HashMap::with_capacity(1);
     profiles.insert(caller.clone(), submitter);
-    to_candidate_item(state, caller, false, &profiles, candidate, false).await
+    to_candidate_item(state, &profiles, candidate, false).await
 }
 
 /// `POST .../votes` (§6.3). Idempotent — re-voting returns the current state.
@@ -176,7 +176,7 @@ pub async fn cast_vote(
         group_id: group_id.clone(),
         cycle_id: next_cycle.cycle_id.clone(),
         question_id: question_id.clone(),
-        voted_at: Utc::now(),
+        voted_at: Timestamp::now(),
     };
     let vote_count =
         cast_vote_with_retry(state, group_id, &next_cycle.cycle_id, &vote, candidate, cap).await?;
@@ -268,7 +268,7 @@ pub async fn withdraw_vote(
         group_id: group_id.clone(),
         cycle_id: next_cycle.cycle_id.clone(),
         question_id: question_id.clone(),
-        voted_at: Utc::now(),
+        voted_at: Timestamp::now(),
     };
     let vote_count =
         withdraw_vote_with_retry(state, group_id, &next_cycle.cycle_id, &vote, candidate).await?;
@@ -552,13 +552,11 @@ async fn load_submitter_profiles(
 
 async fn to_candidate_item(
     state: &AppState,
-    caller: &UserId,
-    is_admin: bool,
     profiles: &HashMap<UserId, User>,
     candidate: CandidateQuestion,
     voted_by_me: bool,
 ) -> Result<CandidateItemResponse, ApiError> {
-    let asked_by = asked_by(state, caller, is_admin, &candidate, profiles).await?;
+    let asked_by = asked_by(state, &candidate, profiles).await?;
     let poll_options = candidate.poll_options.map(|opts| {
         opts.into_iter()
             .map(|o| PollOptionResponse {
@@ -575,23 +573,22 @@ async fn to_candidate_item(
         poll_options,
         asked_by,
         is_anonymous: candidate.is_anonymous,
+        anonymous_votes: (candidate.kind == QuestionKind::Poll)
+            .then_some(candidate.anonymous_votes),
         vote_count: candidate.vote_count,
         voted_by_me,
         submitted_at: candidate.submitted_at,
     })
 }
 
-/// §6.1 — `askedBy` is populated when `isAnonymous=false`, or the caller is the
-/// submitter, or the caller is a group admin; otherwise `None`.
+/// §6.1 — `askedBy` is populated only when `isAnonymous=false`. An anonymous
+/// question carries no name for anyone: not admins, not its submitter.
 async fn asked_by(
     state: &AppState,
-    caller: &UserId,
-    is_admin: bool,
     candidate: &CandidateQuestion,
     profiles: &HashMap<UserId, User>,
 ) -> Result<Option<AskedBy>, ApiError> {
-    let visible = !candidate.is_anonymous || is_admin || candidate.submitted_by == *caller;
-    if !visible {
+    if candidate.is_anonymous {
         return Ok(None);
     }
     let Some(user) = profiles.get(&candidate.submitted_by) else {

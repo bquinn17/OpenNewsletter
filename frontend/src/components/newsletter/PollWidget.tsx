@@ -2,16 +2,19 @@ import clsx from "clsx";
 import { useEffect, useRef, useState } from "react";
 import type { components } from "../../types/api";
 import { prefersReducedMotion } from "../../utils/motion";
+import { PollVoters } from "./PollVoters";
 
 type Props = {
+  groupId: string;
   question: components["schemas"]["PublishedQuestionResponse"];
 };
 
 // Poll widget on a *published* edition. Voting happens during the open cycle
 // (via the response editor) and is locked once the edition publishes, so
 // this view is read-only. The caller's pick is highlighted; everyone else
-// just sees the tally.
-export function PollWidget({ question }: Props) {
+// just sees the tally, plus who picked each option unless the poll is
+// anonymous (`docs/design/engagement.md` §3.5).
+export function PollWidget({ groupId, question }: Props) {
   const options = question.options ?? [];
   const totalVotes = options.reduce((sum, option) => sum + option.voteCount, 0);
   const totalForPct = Math.max(1, totalVotes);
@@ -19,7 +22,7 @@ export function PollWidget({ question }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState(false);
 
-  // Bars grow from zero once the poll scrolls into view (`docs/design/frontend.md` §18), skipped
+  // Bars grow from zero once the poll scrolls into view (`docs/design/frontend.md` §19), skipped
   // under reduced motion and when `IntersectionObserver` isn't available (progressive
   // enhancement — same guard as `QuestionProgress`).
   useEffect(() => {
@@ -83,6 +86,9 @@ export function PollWidget({ question }: Props) {
                   style={{ width: inView ? `${Math.max(1, pct)}%` : "0%" }}
                 />
               </div>
+              {question.anonymousVotes === false && (
+                <PollVoters groupId={groupId} optionLabel={option.label} voters={option.voters} />
+              )}
             </li>
           );
         })}

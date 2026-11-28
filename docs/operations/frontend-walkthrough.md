@@ -114,12 +114,12 @@ The token is now on your clipboard. It expires after an hour; copy a fresh one w
 
 ## 1. Signed-out pages and sign-in
 
-- [ ] As a signed-out visitor (a fresh profile, or after signing out), open `/`. It shows a tilted stack of editions, "Your group's newsletter, together.", **Sign up** and **Sign in** buttons, a 🔒 "Invite only" notice ("You can't create an account without an invite code from a group."), **See a demo**, and three "How it works" cards. The header shows the "O" logo and a **Sign in** button.
+- [ ] As a signed-out visitor (a fresh profile, or after signing out), open `/`. It shows a tilted stack of editions, "Your group's newsletter, together.", **See a demo** and **Sign in** buttons, a 🔒 "Invite only" notice ("You can't create an account without an invite code from a group.") ending in "Received an invite?" and a full-size **Sign up** button, and three "How it works" cards. The header shows the "O" logo and a **Sign in** button.
 - [ ] **Sign up** opens `/join`: steps "Invite code → Sign in → You're in!" with step 1 current, "Join your group", the invite code field, the "Invite only" notice telling you to ask a group admin for an invite link, and a **Sign in** link. **Sign in** there opens `/signin`.
 - [ ] Open `/settings` while signed out. You land on `/signin?returnTo=%2Fsettings`: a greeting for the time of day, "Welcome back", **Continue with Google** and **Continue with Facebook**, and the "Invite only" notice ("Signing in is for members. New here? Sign up with your invite code", linking to `/join`). The header's **Sign in** is hidden. No Cognito page appears anywhere in this section.
 - [ ] Click **Continue with Google**. The button reads "Opening Google…", then Google's own account picker opens directly. Press Back: the buttons work again. §2.2 checks that sign-in returns you to the page you asked for. Back on `/signin` afterwards, the Google button has a **Last used** pill.
 - [ ] With DevTools → Network set to Offline, click a provider button on `/signin`. The buttons come back and "Couldn't reach sign-in. Check your connection and try again." shows. Set it back to Online.
-- [ ] Open `/admin/bootstrap-login`. Submit it empty: "Username is required" and "Password is required". Submit a wrong password: Cognito's error message appears under the fields. Submit A's real credentials: the button shows "Signing in…", then Home loads with "Hey Dev Admin 👋".
+- [ ] Open `/admin/bootstrap-login`. Submit it empty: "Username is required" and "Password is required". Submit a wrong password: Cognito's error message appears under the fields. Submit A's real credentials: the button shows "Signing in…", then Home loads on the group's **Editions** tab.
 - [ ] In B's profile, sign in with Google (B isn't in any group yet). `/auth/callback` shows a spinner, then Home says "You haven't joined a group yet. Groups are invite-only: ask an admin of the group for an invite code, then paste it below." with the join form. Open `/settings`: you're redirected back to Home. The avatar menu still offers **Sign out**. Sign B out.
 - [ ] Optional, if the Facebook IdP is configured: sign in once with Facebook the same way.
 - [ ] Open `/auth/callback` directly with no query string. On the app's gradient backdrop it shows "That didn't quite work", "Something went wrong finishing sign-in. Give it another go." and a **Try again** button that opens `/signin`.
@@ -167,9 +167,9 @@ Use C (signed in) for each, pasting into Settings → Your groups → **Join wit
 ## 3. App shell and navigation
 
 - [ ] The "O" logo returns to Home from any page.
-- [ ] With one group, the group switcher shows the group's name and gradient avatar with no chevron, and clicking it does nothing.
+- [ ] With one group, the group switcher shows the group's name, gradient avatar and a chevron. Its menu lists the group, then a divider and **＋ Join with an invite code**, which opens `/join`.
 - [ ] To test more than one group, create a second group with a **different** admin email: `. infra/.venv/bin/activate && python scripts/bootstrap_admin.py --env dev --admin-email second-admin@example.com --group-name "Second Group"`. Don't reuse A's email, because the script would write a second user record for A's Cognito account. Sign in as that admin, invite A, and redeem it as A. Then:
-  - [ ] the switcher shows a chevron, and its menu lists both groups with their gradients
+  - [ ] the switcher's menu lists both groups with their gradients, with **Join with an invite code** last
   - [ ] picking a group navigates Home and shows that group's editions
   - [ ] opening a `/g/<other group>/…` URL directly makes that group current in the switcher
   - [ ] the choice survives a reload
@@ -181,6 +181,9 @@ Use C (signed in) for each, pasting into Settings → Your groups → **Join wit
 - [ ] `/g/<GROUP_ID>` alone redirects the same way.
 - [ ] `/g/<GROUP_ID>/n/209901` shows "This edition doesn't exist."
 - [ ] Every page header's ← button goes to that page's parent (Home, the edition, Upcoming or Settings).
+- [ ] Home shows **Editions**, **Leaderboard** and **Members** tabs, with Editions selected. Each tab sets `?tab=` in the URL (Editions clears it), a reload keeps the tab, and Back leaves Home rather than stepping through tabs.
+- [ ] **Members** lists everyone under "{N} members": your row says "(you)", admins have an **admin** pill, and there's no ⋯ menu on any row.
+- [ ] `/g/<GROUP_ID>/leaderboard` redirects to `/?tab=leaderboard`.
 
 ## 4. Profile
 
@@ -188,7 +191,7 @@ Do this early, so names, colours and photos are set when later sections show the
 
 - [ ] As B: Settings. The page title is "You". The profile card shows B's colour avatar with an initial, the display name, the email, and **Edit profile** and **Upload photo**.
 - [ ] **Edit profile**. Clear the name: "Name can't be empty." The field stops at 40 characters. Pick each of the 8 colour swatches; the preview avatar changes. **Cancel** discards the changes.
-- [ ] Change the name and colour, then **Save** ("Saving…"). Toast "Profile updated." The Home greeting uses the new name.
+- [ ] Change the name and colour, then **Save** ("Saving…"). Toast "Profile updated." Your row in Home's **Members** tab shows the new name.
 - [ ] **Upload photo** with the GIF: "That file type isn't supported." With the 5–15 MB JPEG: "That image is larger than 5 MB."
 - [ ] **Upload photo** with a small JPEG. The button reads "Uploading N%", then "Processing…" with a spinner over the avatar, then the toast "Profile photo updated." The photo replaces the colour avatar, and **Remove photo** appears.
 - [ ] **Upload photo** again. A dialog asks "Replace your photo?", "This permanently deletes the image. It can't be recovered.", with **Choose a new photo**. Escape, a click outside the dialog, and **Cancel** each close it without changes. Confirm and pick a PNG: the new photo shows.
@@ -220,10 +223,10 @@ The edition will have 5 slots. This section creates six candidate questions with
 
 ### 6.2 The suggest form
 
-- [ ] **＋ Idea** opens "Suggest a question" (eyebrow "For next month"). The privacy card reads "Asked by you" and "Your friends see “You asked: …” next to this question." Type defaults to **Open**. **Submit** is disabled.
+- [ ] **＋ Idea** opens "Suggest a question" (eyebrow "For next month"). Type defaults to **Open**. The last card before **Submit** reads "Asked by you" and "Your friends see “You asked: …” next to this question.", and its switch is on and labelled "Enabled". **Submit** is disabled.
 - [ ] Type 3 characters: "Add a bit more (at least 5 characters)". The counter reads "3 / 500".
 - [ ] Each of the four "sparks" chips fills the question field.
-- [ ] Toggle anonymous on: the card turns purple and reads "Anonymous to the group" and "Admins can still see who asked — your friends won't." The button changes to **Submit anonymously**. Toggle it off again.
+- [ ] Switch the name off: the label reads "Disabled", and the card turns purple and reads "Anonymous to the group" and "Nobody in the group sees who asked, admins included." The button changes to **Submit anonymously**. Switch it back on.
 - [ ] Choose **Poll**. Two empty option fields appear. **＋ Add option** adds fields up to 6, then disappears. The × buttons remove fields down to 2, then disappear.
 - [ ] Leave an option empty: "Required". Enter "Tea" and "tea": `"tea" is already an option`. Paste 81 characters into an option: "80 characters max".
 - [ ] Press the header's ← to go back without submitting.
@@ -242,7 +245,7 @@ Submit these in this order. After each one, you return to Upcoming with the toas
 | Q6 | A | Open | "Filler: this one should not be promoted." | submit last, never vote for it |
 
 - [ ] Each card shows the asker's avatar and "{name} asked", the prompt, and "0 votes · submitted {date}". Poll cards also show "Poll · N options" and an option chip for each option.
-- [ ] As B, Q3 reads "Asked anonymously" and its meta line ends with "· anonymous". As A, an admin, Q3 shows B's name and avatar.
+- [ ] Q3 reads "Asked anonymously", with no avatar, for both B (who asked it) and A (an admin).
 
 ### 6.4 Voting
 
@@ -258,21 +261,21 @@ Submit these in this order. After each one, you return to Upcoming with the toas
 ## 7. Opening the edition
 
 - [ ] Run `advance 40d`. The response lists `"from": "voting", "to": "open"` for Dev Group, and may also list the next month's cycle with `"from": null, "to": "voting"`.
-- [ ] As A and B (with push on, §5): an OS notification "Dev Group: time to write" with "5 questions are waiting. You have … days to respond." Clicking it opens the new edition. Don't run `advance` again to check for duplicates: with the edition now open, it would rewind the edition's close instead and could publish it.
-- [ ] Reload Home. "Awaiting responses" lists the new edition on a coral tile, with "{countdown} left · you've published 0 of 5". If the next voting cycle was created, "Taking suggestions" lists it too.
-- [ ] Open the edition. The header is coral: eyebrow "Dev Group · editions", title "{Month Year}", and a countdown pill such as "31d 04h". A card reads "Open for responses", "Closes {date, time and zone}", "Your progress" and "You've answered 0 of 5", with five empty progress bars.
-- [ ] The five questions are Q1 to Q5, in that order, each marked "Not started" with an empty circle. Q4 and Q5 are labelled "Poll". Q3 reads "Asked anonymously" for B and shows B's name for A. Q6 isn't there.
+- [ ] As A and B (with push on, §5): an OS notification "Dev Group: time to write" with "6 questions are waiting. You have … days to respond." Clicking it opens the new edition. Don't run `advance` again to check for duplicates: with the edition now open, it would rewind the edition's close instead and could publish it.
+- [ ] Reload Home. "Awaiting responses" lists the new edition on a coral tile, with "{countdown} left · you've published 0 of 6". If the next voting cycle was created, "Taking suggestions" lists it too.
+- [ ] Open the edition. The header is coral: eyebrow "Dev Group · editions", title "{Month Year}", and a countdown pill such as "31d 04h". A card reads "Open for responses", "Closes {date, time and zone}", "Your progress" and "You've answered 0 of 6", with six empty progress bars.
+- [ ] The six questions are Q1 to Q5, in that order, then the standing question (its prompt is [`shared/standing-question.txt`](../../shared/standing-question.txt)), labelled "Every edition". Each is marked "Not started" with an empty circle. Q4 and Q5 are labelled "Poll". Q3 reads "Asked anonymously" for both A and B. Q6 isn't there.
 - [ ] Open Upcoming. A link reads "The {Month} edition is open — answer now". If a new voting cycle exists, its list is empty again. If not, the page reads "Voting for the next edition hasn't opened yet."
 
 ## 8. Answering text questions
 
 ### 8.1 Draft and autosave (B)
 
-- [ ] As B, open Q1. Eyebrow "Question · question", the prompt as the title, the countdown pill, a coral "Closes …" banner, the prompt card, and an editor with a **Preview** toggle, the placeholder "Tell us about it…", a dropzone ("Drag photos here, or choose files", "0/10 images · JPEG, PNG, WebP or GIF · up to 15 MB each") and "0 words". The bottom bar has a save badge, **Save & exit**, and a disabled **Publish**.
-- [ ] Press **Save & exit** without typing. Q1 is still "Not started": visiting a question doesn't create a draft.
-- [ ] Open Q1 again and type a sentence. The badge reads "Unsaved changes", then "● Saving…" about 1.5 seconds after you stop, then "Draft — publishes automatically at the deadline". A yellow note appears: "Drafts are published automatically when responses close on {date}. Clear your answer if you don't want it included." The word count updates.
+- [ ] As B, open Q1. Eyebrow "Question · question", the prompt as the title, the countdown pill, the prompt card, and an editor with a **Preview** toggle, the placeholder "Tell us about it…", a **+ Add** button under the textarea, and "0 words". The bottom bar has a save badge and **Done**, and no other button.
+- [ ] Press the back arrow without typing. Q1 is still "Not started": visiting a question doesn't create a draft.
+- [ ] Open Q1 again and type a sentence. The badge reads "Unsaved changes", then "● Saving…" about 1.5 seconds after you stop, then "Saved · publishes at close". No other note about publishing appears. The word count updates.
 - [ ] Type, then click outside the textarea at once: it saves straight away. Type, then switch to another tab at once: it saves before you come back.
-- [ ] **Save & exit**. On the edition, Q1 reads "Draft" with an ellipsis icon and a preview of your text. Its progress segment turns a lighter coral. "You've answered 0 of 5", because drafts don't count until published.
+- [ ] Press the back arrow. On the edition, Q1 reads "Answered" with a ✓ icon and a preview of your text. Its progress segment fills in coral, and the page reads "You've answered 1 of 6": a non-empty draft counts as answered, because it publishes at close.
 - [ ] Reload Q1: the text is still there.
 
 ### 8.2 Markdown and sanitizing
@@ -283,76 +286,87 @@ Submit these in this order. After each one, you return to Upcoming with the toas
 
 ### 8.3 Images
 
-- [ ] Click the dropzone and choose the JPEG. A tile shows "Uploading N%", then "Processing…", then the thumbnail with a "Describe this image" field. `![](image:<id>)` is inserted into the text at the cursor. **Publish** is disabled while the upload is in progress.
-- [ ] Drag the PNG and the WebP onto the dropzone together: it highlights, and both upload. Add the animated GIF too.
+- [ ] Press **+ Add**. A menu opens with **Photo** ("0/10 images · up to 15 MB each") and, in a build with a GIPHY key, **GIF** ("Search GIPHY"). Choose **Photo** and pick the JPEG. A tile shows "Uploading N%", then "Processing…", then the thumbnail. `![](image:<id>)` is inserted into the text at the cursor. **Done** is disabled while the upload is in progress.
+- [ ] Drag the PNG and the WebP onto the editor together: a "Drop to attach" overlay shows, and both upload. Add the animated GIF too.
+- [ ] Copy an image and paste it into the textarea: it attaches the same way.
 - [ ] Add one more image and reload while its tile reads "Processing…". After the reload the tile carries on and reaches its thumbnail.
 - [ ] **Preview** shows the images inline, where their tokens are.
 - [ ] Select the PDF and the 15 MB+ JPEG together. Errors list each file by name: "{name}: That file type isn't supported." and "{name}: That image is larger than 15 MB."
-- [ ] Keep adding images, reusing the same files, until "10/10". The next file shows "You can attach up to 10 images."
+- [ ] Keep adding images, reusing the same files, until the **Photo** item reads "10/10 images" and is disabled. Dropping one more file shows "You can attach up to 10 images."
 - [ ] Press × on a ready tile. A dialog "Delete this image?" with "This permanently deletes the image. It can't be recovered." appears. **Cancel** keeps the image. **Delete image** removes the tile and its token from the text, and the draft saves. Delete images until four remain.
 - [ ] Delete one image's token line from the text by hand, but leave its tile. That image will appear in the answer's image grid instead of inline (§12).
 - [ ] Reload: the text and the four images are still there.
 
-### 8.4 Publish and edit
+### 8.4 Done and the next question
 
-- [ ] **Publish**. Toast "Published — friends can see this when the edition publishes." The page switches to a read-only view of your answer with an **Edit** link. The bottom button reads **Save changes**.
-- [ ] Back on the edition, Q1 reads "Published" with a ✓, and "You've answered 1 of 5".
-- [ ] Open Q1 and press **Edit**. A note reads "Changes save automatically and update your published answer." Edit the text: it autosaves and stays published.
-- [ ] As B, answer Q2 with an image only: add one image, then delete everything in the textarea, including the image's token, but leave the image tile. **Publish** is still enabled. Publish it.
-- [ ] As B, type a few words into Q3 and leave it unpublished. Don't publish this one: it checks auto-publish in §11.
-- [ ] As A, type into Q1, wait for the save, then delete all the text. The yellow note disappears and **Publish** is disabled. Leave it empty: an emptied draft must not publish at close.
-- [ ] As A, answer and publish Q2.
+- [ ] On Q1, press **Done**. It saves, then opens Q2, the next unanswered question. There's no **Publish** button anywhere, and no "Published" toast.
+- [ ] As B, answer Q2 with an image only: add one image, then delete everything in the textarea, including the image's token, but leave the image tile. Press **Done**: it opens Q3.
+- [ ] Press **Done** on Q3 without typing. It moves on to Q4 and creates no draft.
+- [ ] As B, type a few words into Q3 and press the back arrow. It checks auto-publish in §11.
+- [ ] As A, type into Q1, wait for the save, then delete all the text. The badge no longer says it publishes at close. Leave it empty: an emptied draft must not publish at close, and on the edition Q1 reads "Not started".
+- [ ] As A, answer Q2.
+- [ ] An answer published by an older release (`publish: true` sent through the API by hand, for example with curl) opens read-only with an **Edit** link. **Edit** shows "Changes save automatically and update your published answer.", and an edit autosaves and stays published.
 
 ### 8.5 Network failures
 
 - [ ] As B, DevTools → Network → **Offline**. Type into Q3. The badge reads "You're offline". Close the tab. Go back online, open the same question: your unsaved text is restored from local storage, the badge reads "Unsaved changes", and it then saves.
 - [ ] Block the API host instead (Network → right-click a request to it → **Block request domain**). Type. The badge reads "Saving failed — retrying". Unblock it: the save succeeds within about 30 seconds, without a reload.
 
+### 8.6 GIFs
+
+These need a build with a GIPHY key ([`operator-setup.md` §11](operator-setup.md#11-giphy-api-keys)). Without one, the **GIF** item isn't in the menu and existing GIFs show as their titles.
+
+- [ ] Press **+ Add** → **GIF**. The picker shows a "Search GIPHY" field, the chips "lol", "yes", "wow", "thank you" and "celebrate", and "Powered by GIPHY". In DevTools → Network, opening it and typing send nothing to `api.giphy.com`.
+- [ ] Press Enter or the search button, or tap a chip: one request goes out and a grid of GIFs appears. **More GIFs** loads the next page.
+- [ ] Pick a GIF. The picker closes and `![title](giphy:<id>)` is inserted at the cursor. **Preview** shows it looping, with a "GIPHY" badge.
+- [ ] Add GIFs until the **GIF** item reads "5/5 GIFs" and is disabled.
+
 ## 9. Answering poll questions
 
-- [ ] As B, open Q4. The eyebrow reads "Question · poll". The options show as rows with radio circles. The badge reads "Pick one" and **Publish** is disabled.
-- [ ] Pick Summer. It saves at once ("● Saving…", then "Draft — publishes automatically at the deadline"). The note reads "Drafts are published automatically when responses close on {date}.", without the sentence about clearing. Pick Autumn: it saves again.
-- [ ] **Publish**. Toast "Published — friends can see this when the edition publishes."; the badge reads "Saved" and the button **Save changes**. Pick Spring: it saves at once and stays published.
-- [ ] On the edition, Q4 reads "Published" with "Spring" as its preview.
-- [ ] As B, pick Coffee on Q5 and don't publish (checks poll auto-publish).
-- [ ] As A, pick and publish an option on Q4. Leave Q5 unanswered.
+- [ ] As B, open Q4. The eyebrow reads "Question · poll". The options show as rows with radio circles. The badge reads "Pick one".
+- [ ] Pick Summer. It saves at once ("● Saving…", then "Saved · publishes at close"). Pick Autumn: it saves again.
+- [ ] Press **Done**. It opens Q5, the next unanswered question.
+- [ ] On the edition, Q4 reads "Answered" with "Autumn" as its preview.
+- [ ] As B, pick Coffee on Q5 and press **Done**. It opens the standing question. Write a sentence and press **Done**. B has now answered every question: back on the edition, a "You completed the newsletter!" dialog opens over a confetti burst, with the deadline. **Nice!** closes it. Reload: it doesn't show again on this device. With reduced motion on (System Settings → Accessibility), there's no confetti and the dialog doesn't animate.
+- [ ] As A, pick an option on Q4. Leave Q5 unanswered.
 - [ ] There's no way to clear a poll pick once made (§21).
 
 ## 10. Deadline reminders
 
 Push must be on for A and B (§5). Read the edition's countdown pill before each step, and rewind just far enough to put the close inside the next reminder's window. A reminder is due once the time left is at or under its offset (96, 48 or 24 hours). Its title names the offset, not the exact time left.
 
-At this point B has answered all five questions (published, or a non-empty draft, which counts because it auto-publishes), and A has answered two (an emptied draft doesn't count). Members who have answered everything get different copy, so A and B see different bodies.
+At this point B has answered all six questions (a non-empty draft counts, because it auto-publishes), and A has answered two (an emptied draft doesn't count). Members who have answered everything get different copy, so A and B see different bodies.
 
 - [ ] Rewind until about 3 days remain. For example, if the pill reads "31d 04h", run `advance 28d`. The pill now reads about "3d 04h", the "Closes" date has moved, and Home's row agrees.
-- [ ] Run `notify`. The response lists a `deadline_reminder` with `"offsetHours": 96`. A gets "Dev Group: 4 days left" with "Don't forget — write your answers before {weekday, month day}." B gets the same title with "5/5 answers in. You're done — but you can still edit."
+- [ ] Run `notify`. The response lists a `deadline_reminder` with `"offsetHours": 96`. A gets "Dev Group: 4 days left" with "Don't forget — write your answers before {weekday, month day}." B gets the same title with "6/6 answers in. You're done — but you can still edit."
 - [ ] Run `notify` again: nothing new is sent.
-- [ ] Rewind until under 48 hours remain (from "3d 04h", `advance 30h`), then `notify`. A gets "Dev Group: 2 days left" with "2 of 5 answers written. 3 to go." B gets the "You're done" body again.
+- [ ] Rewind until under 48 hours remain (from "3d 04h", `advance 30h`), then `notify`. A gets "Dev Group: 2 days left" with "2 of 6 answers written. 4 to go." B gets the "You're done" body again.
 - [ ] Rewind until under 24 hours remain (`advance 1d`), then `notify`. A gets "Dev Group: due tomorrow" with "Last call — answers lock at {time}." B gets nothing: members who have answered everything are skipped at the last reminder.
 - [ ] Before one of the steps above, untick **Deadline reminders** for A. A gets no reminder for that step. Tick it again.
 
 ## 11. Closing the edition
 
-- [ ] As B, open Q3 (the unpublished draft) and add a sentence. Wait for the badge to settle. Also open Q5 in a second tab.
+- [ ] As B, open Q3 and add a sentence. Wait for the badge to settle. Also open Q5 in a second tab.
 - [ ] Run `advance` by a little more than the pill shows (for example `1d` when it reads "22h 10m"). The response lists `"from": "open", "to": "published"`.
-- [ ] Notification for A and B: "Dev Group: this month's edition is out", "4 answers, 2 polls — go read it." The 4 are B's answers to Q1, Q2 and Q3 and A's to Q2. This notification has no opt-out.
+- [ ] Notification for A and B: "Dev Group: this month's edition is out", "5 answers, 2 polls — go read it." The 5 are B's answers to Q1, Q2, Q3 and the standing question, and A's to Q2. This notification has no opt-out.
 - [ ] In B's Q3 tab, type a few more words. The save is refused and the tab moves to the published edition. The "This edition has closed — your last saved version stands." note may flash first. In §12, Q3 shows the sentence saved before the close, without the words typed after it.
-- [ ] In B's Q5 tab, pick Tea. Toast "This edition has closed — your last saved version stands."; the pick returns to Coffee, the same note appears, and **Publish** is gone.
+- [ ] In B's Q5 tab, pick Tea. Toast "This edition has closed — your last saved version stands."; the pick returns to Coffee, the same note appears, and **Done** is gone.
 - [ ] Open any `/respond/…` URL of this edition: it redirects to the edition page.
 
 ## 12. Reading the published edition
 
-- [ ] Home lists the edition under "This month's edition" (or "Past editions") on a green tile, with "5 questions · published {date}".
+- [ ] Home lists the edition under "This month's edition" (or "Past editions") on a green tile, with "6 questions · published {date}".
 - [ ] The edition header is green: title "{Month Year}" and a "Published" pill. Below it: "Published {date}".
 - [ ] Every question is expanded. Its − button collapses it and + expands it again.
 - [ ] **Q1**: B's answer only. A's emptied draft isn't shown. The answer card shows B's photo, B's name and "published {date}", then the markdown and the inline images. The image whose token you deleted appears in a grid below the text. Clicking a grid thumbnail opens the full image in a new tab.
 - [ ] **Q2**: B's image-only answer and A's answer.
-- [ ] **Q3**: B's unpublished draft, auto-published at close, as last saved before the close (§11). The byline reads "Asked anonymously" for B and B's name for A.
+- [ ] **Q3**: B's unpublished draft, auto-published at close, as last saved before the close (§11). The byline reads "Asked anonymously" for both A and B.
 - [ ] **Q4**: "{N} votes", each option with "count · percent" and a bar. Your own pick has a purple bar, a ring and a "Your vote" badge. There's nothing to click.
 - [ ] **Q5**: B's unpublished Coffee pick counts as a vote, because it auto-published.
 - [ ] If a text question got no answers, it reads "Nobody answered this one. Maybe next month." To see this, leave a text question unanswered in a later cycle.
 - [ ] The footer reads "That's a wrap on {Month} 🎈" and its **Suggest a question** link goes to Upcoming.
 - [ ] As A: Admin → Members. B's line reads "1 edition answered".
+- [ ] The edition's **Group leaderboard** link opens Home's Leaderboard tab, now with boards. Home → **Members** also shows B's "1 edition answered".
 - [ ] Media serving: in DevTools → Network, pick an image request. It's a presigned S3 URL that returns 200 with `Access-Control-Allow-Origin: http://localhost:5173`. Open the same URL without its query string in a new tab: 403. The full media checks are in [`smoke-test.md`](smoke-test.md) §6.
 
 ## 13. Reactions
@@ -370,10 +384,10 @@ Reactions and comments appear only on published text answers, never on polls.
 
 ## 14. Comments
 
-- [ ] Each answer card ends with an "Add a comment…" box, a one-image dropzone ("0/1 image") and a **Post** button, disabled while the box is empty.
+- [ ] Each answer card ends with an "Add a comment…" box, a **+** button (**Photo** and **GIF**) and a **Post** button, disabled while the box is empty.
 - [ ] As A, comment on B's Q1 answer with markdown (`**nice**` and a link). It appears with A's avatar, A's name and a relative time. Hovering the time shows the full date in the group's timezone. The bold and the link render. An `![](image:…)` token in a comment renders nothing, and a remote image becomes a link.
 - [ ] Type 1,801 characters: a counter "1801/2000" appears. The box stops at 2,000.
-- [ ] Attach an image and wait for its thumbnail. **Post** is disabled while it uploads. Post an image-only comment: the thumbnail shows, and clicking it opens the full image.
+- [ ] Attach an image with **+** → **Photo** and wait for its thumbnail. **Post** is disabled while it uploads. Post an image-only comment: the thumbnail shows, and clicking it opens the full image.
 - [ ] Post enough comments to reach five. Only the last three show, with a "Show all 5 comments" link above them. Clicking it shows all five.
 - [ ] **Edit** one of A's comments. **Cancel** restores it. Edit and **Save**: the text updates and "(edited)" appears. As B, reload: the edit shows.
 - [ ] Edit A's image-only comment, clear nothing, and press **Remove image**: the uploader appears. **Save**: "Add some text or an image.", because the comment would be empty. Type some text and **Save** again: a dialog "Delete the attached image?" with "This permanently deletes the image. It can't be recovered." and **Delete image and save**. Confirm: the image is gone and the text shows.
@@ -417,7 +431,7 @@ This runs a second cycle.
 - [ ] Set Questions per cycle to 2 and Votes per member to 2 (votes can't exceed questions), and turn **Notify members when a cycle opens** off. Save.
 - [ ] Under the cycle settings, the form reads "Cycle setting changes apply from the next new cycle. Cycles already scheduled keep their questions, votes and dates."
 - [ ] Suggest three candidates in the current voting cycle, from A and B. As B, reload Upcoming: the line still reads "You've used 0 of 3 votes", because this cycle was created before the change. Vote for all three.
-- [ ] Run `advance 50d`. The new edition opens with all 3 questions, since its cycle kept its count of 5, and no "time to write" notification arrives (notification settings apply right away). As B, Upcoming now shows the next voting cycle, the first created after the change: "You've used 0 of 2 votes".
+- [ ] Run `advance 50d`. The new edition opens with all 3 questions plus the standing question, since its cycle kept its count of 5, and no "time to write" notification arrives (notification settings apply right away). As B, Upcoming now shows the next voting cycle, the first created after the change: "You've used 0 of 2 votes".
 - [ ] Set Response window to 3 days and save. It's accepted. The open edition's "Closes" date and the voting cycle's dates don't change.
 - [ ] Restore 5 questions, 3 votes, cycle-open notifications and the 7-day window. The voting cycle that already exists keeps 2 questions and 2 votes; the one after it gets 5 and 3.
 
@@ -449,7 +463,7 @@ A phone can't reach `localhost:5173` on your computer, and that's the only local
 
 - [ ] At 375 px wide (DevTools device toolbar): content fills the width with side padding, nothing scrolls sideways, and the respond page's fixed bottom bar doesn't cover the end of the editor or the image tiles.
 - [ ] On a wide desktop window, content sits in a narrow centred column.
-- [ ] Keyboard only, from page load: Tab reaches the logo, the switcher, the avatar menu, every vote button, the sort buttons, the dropzone (Enter or Space opens the file picker), reaction pills and **＋**, admin tabs and every dialog button. Focus rings are visible. Opening a menu moves focus into it, and Escape returns focus to its button.
+- [ ] Keyboard only, from page load: Tab reaches the logo, the switcher, the avatar menu, every vote button, the sort buttons, the **+** attach button (Enter or Space opens its menu, the arrow keys move through it, and Escape closes it), reaction pills and **＋**, admin tabs and every dialog button. Focus rings are visible. Opening a menu moves focus into it, and Escape returns focus to its button.
 - [ ] Confirm dialogs close on Escape and on a click outside, but not while their action is in progress.
 - [ ] With a screen reader (VoiceOver: Cmd+F5), form errors on the suggest form, the join form and the profile form are announced when they appear. Vote buttons announce "Upvote …" or "Remove your vote for …" and whether they're pressed.
 
@@ -470,12 +484,11 @@ cd frontend && npm run dev      # http://localhost:5173, VITE_USE_MOCKS=true
 These are how the current build behaves. Don't log them as failures unless you think the behaviour itself should change.
 
 - **A poll pick can't be cleared**, so any poll pick auto-publishes at close ([`frontend.md` §7.3](../design/frontend.md#73-respondpage-ggncrespondq); open question in [`PROGRESS.md`](../../plans/PROGRESS.md)).
-- **Image alt text isn't saved.** The "Describe this image" field under each uploaded image only lives in the page. Reload, and it's empty again.
 - **No UI to delete a candidate question or to create a group.** Groups come from `scripts/bootstrap_admin.py`.
 - **The header avatar** shows an initial taken from the sign-in token. It doesn't show the profile photo or colour, or a display name changed in Settings.
 - **An untouched question** shows "Saved just now" (or "Saved {time} ago") in the badge before you've typed anything.
 - **Offline, group pages redirect to Home**, because their membership check can't load `/config`, and Settings shows a spinner.
-- **An edition with no questions** (nobody suggested any) shows "You've answered 0 of 0" and an empty list while open, and only its header and footer once published. [`lifecycle.md` §9](../design/lifecycle.md#9-empty-cycle-edge-cases) describes an empty-state message that the UI doesn't render.
+- **An edition from before the standing question** ([`lifecycle.md` §14](../design/lifecycle.md#14-the-standing-question)) with no suggested questions shows "You've answered 0 of 0" and an empty list while open, and only its header and footer once published.
 - **Dark mode and reduced motion aren't implemented**, although [`frontend.md`](../design/frontend.md) §4.2 and §11 describe them. The design page and the code disagree here.
 - **Month labels on fast-forwarded cycles** come from the rewound open time, so after several `advance` runs two editions can show the same month. That's an artifact of the dev tick, not of real schedules.
 - **Invites** list consumed and revoked invites until they expire, with no pagination.

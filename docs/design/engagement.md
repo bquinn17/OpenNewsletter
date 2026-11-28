@@ -91,7 +91,7 @@ A poll is a *kind* of question. Its lifecycle differs slightly from text questio
 | Suggest (voting phase) | Members type a free-form prompt | Members type a prompt + 2–6 option labels |
 | Lock (cycle opens) | Becomes a prompt | Becomes a prompt with options |
 | Respond (cycle open) | Members write text + images | Members select **one** option; last-write-wins |
-| Publish | All text answers visible; comments + reactions on each answer | Per-option tallies + caller's vote. No comments or reactions on the poll widget itself — engagement lives on text answers only. |
+| Publish | All text answers visible; comments + reactions on each answer | Per-option tallies + caller's vote, plus who picked each option unless the poll is anonymous (§3.5). No comments or reactions on the poll widget itself — engagement lives on text answers only. |
 
 ### 3.1 Storage
 
@@ -122,13 +122,19 @@ While the cycle is `open`, a user can change their vote freely (overwrites their
 
 ### 3.5 Anonymity
 
-Poll votes are **not anonymous** — the tallies are. The `Response` row records `userId`. The published newsletter's poll widget shows aggregate counts only; individual votes are never exposed in any response payload (the server filters them out for poll questions when assembling the published view).
+Whether a poll shows who voted is the suggester's choice, made once, when they suggest it: the suggest form's "Anonymous votes" switch, off by default, sets `anonymousVotes` ([`api.md` §6.2](api.md#62-post-groupsgroupidcandidate-questions)). It's independent of `isAnonymous`, which hides who *asked*: a poll can name its asker and hide its voters, or the other way round. The flag is copied to the locked question at promotion and never changes, so nobody votes under one promise and is shown under another. Every read of a poll carries it, so members see the rule before they vote.
 
-This matches user expectation: "what did people vote for?" shows totals, not "Quinn voted for X."
+The `Response` row always records `userId`. What leaves the backend depends on the flag:
+
+- **Not anonymous** (`anonymousVotes: false`, the default): the published edition lists, under each option, who picked it (`voters`: `userId` and `displayName`, sorted by name). A member who has since left the group is still listed, because their vote still counts.
+- **Anonymous** (`anonymousVotes: true`): the published edition shows the totals only, and `voters` is empty. The server leaves voters out when it assembles the view, so who voted never leaves the backend.
+- **Polls created before the flag existed** have no `anonymous_votes` attribute, and a missing flag reads as `true`. Those votes were cast under the totals-only promise, so they're never shown.
+
+Voters appear only in the published edition. While the poll is open, nobody sees who picked what, not even after voting (§3.2), so nobody votes along with the crowd. Upvotes on candidate questions are a different thing and stay totals-only (`voteCount` and the caller's own `votedByMe`).
 
 ### 3.6 Auto-publish at close
 
-When the response window closes, `lambda-cycle-tick` publishes every non-empty draft — text (non-whitespace `body` or a non-empty `imageMediaIds`) and poll (a `pollOptionId` set) alike — before flipping the cycle to `published` ([`lifecycle.md` §8](lifecycle.md#8-race-conditions-and-idempotency)). An empty draft stays `draft` and is excluded. The explicit Publish button is unchanged in meaning ("I'm done"); this just means an unpublished-but-non-empty answer isn't lost at the deadline. See [`frontend.md` §7.3](frontend.md#73-respondpage-ggncrespondq) for the RespondPage warning copy.
+When the response window closes, `lambda-cycle-tick` publishes every non-empty draft — text (non-whitespace `body` or a non-empty `imageMediaIds`) and poll (a `pollOptionId` set) alike — before flipping the cycle to `published` ([`lifecycle.md` §8](lifecycle.md#8-race-conditions-and-idempotency)). An empty draft stays `draft` and is excluded. This is the only way the SPA publishes answers: RespondPage has no Publish button ([decision](../decisions.md#answers-publish-at-close)), so every non-empty answer reaches the edition through this sweep. The same sweep counts `editions_answered` ([`data-model.md` §4](data-model.md#4-transactional-invariants) #4a). See [`frontend.md` §7.3](frontend.md#73-respondpage-ggncrespondq) for the RespondPage warning copy.
 
 ---
 
@@ -180,7 +186,7 @@ Two states:
 [Publish]
 ```
 
-Every pick saves immediately as a draft (`publish:false`), including the first one. This also means an unpublished pick auto-publishes at the response-window deadline (§3.6 below). Publish still exists and marks the answer `published:true`. Last-write-wins ([`frontend.md` §7.3](frontend.md#73-respondpage-ggncrespondq)).
+Every pick saves immediately as a draft (`publish:false`), including the first one, and auto-publishes at the response-window deadline (§3.6 below). There's no Publish button. Last-write-wins ([`frontend.md` §7.3](frontend.md#73-respondpage-ggncrespondq)).
 
 **Tally (after publish):**
 ```
@@ -192,14 +198,17 @@ Wallace Falls░░░░░░░░░░  0 (0%)
 
 Bars are pure CSS (no chart library). Caller's pick gets the ring highlight.
 
+While the poll is open, one line under the options states the rule from §3.5: "Votes are shown with names once the edition publishes", or "Anonymous poll: only the totals are shown". When the published poll isn't anonymous, each bar has a row of voter avatars under it. The avatars work like answer authors' (§4.1): colour and photo from the group's member list, name from the response. A voter who has left the group gets a greyed-out bubble with their initial, the name the server sent, and "Left the group" beside it in the names list. Past five avatars the row ends in "+N". Tapping the row opens the full list of names for that option.
+
 ---
 
 ## 5. Sanitization
 
 All user-authored markdown (responses + comments) goes through a strict allowlist sanitizer; the renderer itself (image token handling, URL transform) is owned by [`frontend.md` §9](frontend.md#9-renderers). The allowlist:
 
-- Allowed elements: `p, em, strong, code, pre, ul, ol, li, blockquote, a, br, hr, h1..h6, img`. Comments render with `allowImages={false}`, so no inline images at all — engagement's single attached image (§1.3) renders separately from the markdown body.
+- Allowed elements: `p, em, strong, code, pre, ul, ol, li, blockquote, a, br, hr, h1..h6, img`. Comments render with `allowImages={false}`, so no inline images, except a `giphy:` GIF token. Engagement's single attached image (§1.3) renders separately from the markdown body.
 - Allowed attributes: `href` on `a` (https only, no `javascript:`/`data:`); `src/alt/width/height` on `img`; `class` is stripped.
+- Allowed `img` sources: `image:{imageId}` (an uploaded image) and `giphy:{gifId}` (a GIF from GIPHY, whose id must match `^[A-Za-z0-9]+$`). Each is resolved and rendered by its own component; any other source renders as a link.
 - Forbidden: `script, style, iframe, object, embed, form, input, button, svg, math` and any `on*` attributes.
 
 Implemented in `frontend/src/utils/markdown.tsx` using `rehype-sanitize` with a custom `defaultSchema`.

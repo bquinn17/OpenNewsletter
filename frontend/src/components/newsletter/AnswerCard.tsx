@@ -18,7 +18,7 @@ type Props = {
   timezone: string;
   /**
    * This answer's position among the first 8 on the page, for the edition-load stagger
-   * (`docs/design/frontend.md` §18) — `undefined` plays no animation.
+   * (`docs/design/frontend.md` §19) — `undefined` plays no animation.
    */
   riseIndex?: number;
 };
@@ -57,7 +57,14 @@ export function AnswerCard({ answer, groupId, cycleId, questionId, timezone, ris
       </header>
 
       {answer.body && (
-        <MarkdownBody body={answer.body} images={answer.images} size="reading" className="mt-3" />
+        <MarkdownBody
+          body={answer.body}
+          images={answer.images}
+          size="reading"
+          className="mt-3"
+          maxGiphy={5}
+          giphyVariant="answer"
+        />
       )}
 
       <ImageGallery images={answer.images} body={answer.body ?? ""} />

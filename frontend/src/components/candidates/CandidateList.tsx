@@ -36,7 +36,7 @@ export function CandidateList({
 }: Props) {
   // Held back from `items` until the effect below applies it, so a Top-sort reorder (a vote
   // changing the list's order) plays as a view transition instead of jumping
-  // (`docs/design/frontend.md` §18) — the DOM still shows the old order at the moment
+  // (`docs/design/frontend.md` §19) — the DOM still shows the old order at the moment
   // `startViewTransition` snapshots it, and `flushSync` commits the new order synchronously
   // inside its callback so the browser can diff the two.
   const [displayItems, setDisplayItems] = useState(items);

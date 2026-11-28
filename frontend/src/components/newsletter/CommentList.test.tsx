@@ -249,16 +249,16 @@ describe("CommentList", () => {
     expect(screen.queryByLabelText("Add a comment")).not.toBeInTheDocument();
   });
 
-  it("only shows the image dropzone after tapping the photo button", async () => {
+  it("only shows the attach menu once the composer is expanded", async () => {
     const user = userEvent.setup();
     renderList([]);
+    await screen.findByRole("button", { name: "Add a comment…" });
+
+    expect(screen.queryByRole("button", { name: "Add a photo or GIF" })).not.toBeInTheDocument();
+
     await expandComposer(user);
 
-    expect(screen.queryByRole("button", { name: "Attach test image" })).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Add a photo" }));
-
-    expect(screen.getByRole("button", { name: "Attach test image" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add a photo or GIF" })).toBeInTheDocument();
   });
 
   it("resets the uploader after posting a comment with an image", async () => {
@@ -268,7 +268,6 @@ describe("CommentList", () => {
     );
     renderList([]);
     await expandComposer(user);
-    await user.click(screen.getByRole("button", { name: "Add a photo" }));
 
     await user.click(await screen.findByRole("button", { name: "Attach test image" }));
     expect(screen.getByText("attached img-new")).toBeInTheDocument();
@@ -301,7 +300,6 @@ describe("CommentList", () => {
         displayUrl: "https://media.example.com/display.webp",
         width: 800,
         height: 600,
-        caption: null,
       },
     });
     renderList([mine]);
@@ -343,7 +341,6 @@ describe("CommentList", () => {
         displayUrl: "https://media.example.com/display.webp",
         width: 800,
         height: 600,
-        caption: null,
       },
     });
     renderList([mine]);
@@ -379,7 +376,6 @@ describe("CommentList", () => {
         displayUrl: "https://media.example.com/display.webp",
         width: 800,
         height: 600,
-        caption: null,
       },
     });
     renderList([mine]);
@@ -411,7 +407,6 @@ describe("CommentList", () => {
         displayUrl: "https://media.example.com/display.webp",
         width: 800,
         height: 600,
-        caption: null,
       },
     });
     renderList([mine]);
@@ -446,7 +441,6 @@ describe("CommentList", () => {
         displayUrl: "https://media.example.com/display.webp",
         width: 800,
         height: 600,
-        caption: null,
       },
     });
     renderList([mine]);

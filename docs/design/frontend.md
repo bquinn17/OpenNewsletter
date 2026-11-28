@@ -64,26 +64,30 @@ frontend/
 │   │   ├── swHelpers.ts              # pure push/notificationclick helpers
 │   │   └── pushSetup.ts              # subscribe + send to backend
 │   ├── csp/                          # build-only CSP <meta> plugin (§12.1)
+│   ├── giphy/                        # giphyClient, mockGiphy, GiphyLookupProvider (§18)
 │   ├── components/
-│   │   ├── ui/                       # Avatar, Button, ConfettiBurst, AllInOverlay, Lightbox, MediaImage,
-│   │   │                             # ConfirmDialog, Pill, Spinner, Toast, useDismissableMenu
+│   │   ├── ui/                       # Avatar, Button, ConfettiBurst, Lightbox, MediaImage, ConfirmDialog,
+│   │   │                             # Pill, Spinner, TabBar, Toast, useDismissableMenu
 │   │   ├── layout/                   # AppShell, GroupSwitcher, PageHeader, PageErrorState
 │   │   ├── auth/                     # ProviderButtons, ProviderLogos, SignUpSteps
 │   │   ├── home/                     # GroupEditions, EditionRow, OpenEditionHero, Landing
+│   │   ├── leaderboard/              # GroupLeaderboard (Home's Leaderboard tab), buildBoards
+│   │   ├── members/                  # GroupMembers (Home's Members tab), MemberSummary
 │   │   ├── join/JoinForm.tsx
 │   │   ├── newsletter/               # QuestionProgress, PublishedQuestion, OpenQuestionRow,
-│   │   │                             # QuestionPrompt, AnswerCard, AskedBy, PollWidget, ImageGallery,
+│   │   │                             # CompletionCelebration, QuestionPrompt, AnswerCard, AskedBy,
+│   │   │                             # PollWidget (+ PollVoters), ImageGallery,
 │   │   │                             # CommentList (+ CommentRow, CommentComposer), ReactionBar,
-│   │   │                             # EmojiPickerPopover
+│   │   │                             # EmojiPickerPopover, GiphyEmbed
 │   │   ├── candidates/               # CandidateList, CandidateCard, SuggestQuestionForm
-│   │   ├── responses/                # ResponseEditor, useResponseEditor, ImageUploader (+ ImageDropzone,
-│   │   │                             # ImageUploaderTile, useHydratedImages), PollPicker,
-│   │   │                             # usePollResponse, DraftStatusBadge, PublishButton
+│   │   ├── responses/                # ResponseEditor, useResponseEditor, AttachMenu, GiphyPicker,
+│   │   │                             # ImageUploader (+ ImageDropzone, ImageUploaderTile,
+│   │   │                             # useHydratedImages), PollPicker, usePollResponse, DraftStatusBadge
 │   │   ├── settings/                 # ProfileCard, YourGroupsSection, NotificationsSection
 │   │   ├── pwa/InstallPwaPrompt.tsx
 │   │   └── admin/                    # GroupSettingsForm, useGroupSettingsForm, MembersTab, InvitesTab
 │   ├── pages/
-│   │   ├── HomePage.tsx              # / — the current group's newsletters
+│   │   ├── HomePage.tsx              # / — the current group: Editions, Leaderboard and Members tabs
 │   │   ├── GroupRedirect.tsx         # /g/{g}
 │   │   ├── NewsletterPage.tsx        # /g/{g}/n/{c}
 │   │   ├── RespondPage.tsx           # /g/{g}/n/{c}/respond/{q}
@@ -101,6 +105,7 @@ frontend/
 │   │   ├── currentGroup.ts           # Zustand: currently-selected group
 │   │   ├── installPrompt.ts          # Zustand: stashed beforeinstallprompt event
 │   │   ├── celebration.ts            # Zustand: confetti bursts (§7.8)
+│   │   ├── giphyLimit.ts             # Zustand: the shared GIPHY rate-limit cooldown (§18.4)
 │   │   └── toast.ts
 │   ├── styles/tailwind.css           # Tailwind directives, color variables (§4.2), the prose ruleset
 │   ├── utils/                        # dates, markdown, media, uploadToS3, emoji, gradient, avatar,
@@ -128,7 +133,7 @@ frontend/
 React Router v6 (`createBrowserRouter`). Pages fetch through TanStack Query hooks (`useNewsletter` etc.), not route loaders.
 
 ```
-/                           Home (newsletter list across all my groups)
+/                           Home: the current group's Editions, Leaderboard and Members tabs (?tab=) (§7.1)
 /auth/callback              OIDC callback
 /signin                     Sign-in: one button per IdP (?returnTo=...) (§7.10)
 /join                       Sign-up and invite redemption (?code=...) (§7.8)
@@ -136,7 +141,7 @@ React Router v6 (`createBrowserRouter`). Pages fetch through TanStack Query hook
 /g/:groupId                 Redirects to most recent newsletter
 /g/:groupId/upcoming        Candidate questions (vote + suggest)
 /g/:groupId/upcoming/suggest    New candidate form
-/g/:groupId/leaderboard     Group leaderboard (§7.9)
+/g/:groupId/leaderboard     Redirects to /?tab=leaderboard, with that group current (§7.9)
 /g/:groupId/n/:cycleId      Newsletter view (voting/open/published states render different UIs)
 /g/:groupId/n/:cycleId/respond/:questionId   Editor for one question
 /g/:groupId/admin           Admin page (gated by role) — Members / Invites / Settings tabs only (no Curate; see lifecycle.md §7)
@@ -173,7 +178,7 @@ Route guards:
 
 There is no bottom tab bar. Navigation is the header: the logo goes Home, the group switcher picks the group Home shows, and the avatar menu holds Settings. Home's edition rows lead to the open edition (respond) and the voting cycle (Upcoming). A bottom tab bar would duplicate Home and cover RespondPage's own bottom bar ([`decisions.md`](../decisions.md#home-shows-one-group)).
 
-The current group (`state/currentGroup.ts`, persisted) is set by the switcher, defaults to the first membership, and follows the URL: opening any `/g/:groupId/*` page makes that group current, so a deep link from a push notification or shared link doesn't leave Home showing a different group. Picking a group in the switcher navigates to Home.
+The current group (`state/currentGroup.ts`, persisted) is set by the switcher, defaults to the first membership, and follows the URL: opening any `/g/:groupId/*` page makes that group current, so a deep link from a push notification or shared link doesn't leave Home showing a different group. Picking a group in the switcher navigates to Home. The switcher opens even with one group, because its menu always ends with **Join with an invite code**, a link to `/join` (§7.8).
 
 Tailwind container choice: stick with `max-w-2xl` on large screens. The "middle third" requirement from the spec is achieved by capping width rather than using a 3-column grid — simpler, more legible, same visual outcome.
 
@@ -199,7 +204,7 @@ Components use the token classes directly, alongside Tailwind's built-in `white`
 
 **Vivid accents are fills; text uses the `-ink` shade.** Coral, grape, mint, sky and sun fail WCAG AA as text on white or on their own tint, so text in an accent color uses its `-ink` shade, which passes on both. The primary `Button` is ink text on a coral fill, and the `danger` variant is white on `danger`. Avatar colors (`utils/avatarColor.ts`), group gradients (`utils/gradient.ts`) and the hero gradients keep bright, saturated fills (mostly the -300 to -500 steps) and put ink text on them. Ink passes 4.5:1 at every point along each gradient, even at 90% opacity. White text would need fills dark enough to look muddy.
 
-The app has a light theme only. Nothing responds to `prefers-color-scheme`, and there are no `dark:` styles. A dark mode with a user toggle is in [`future-ideas.md` §13](../future-ideas.md#13-dark-mode); because the colors are variables, it is mostly a matter of redefining them.
+The app has a light theme only. Nothing responds to `prefers-color-scheme`, and there are no `dark:` styles. A dark mode with a user toggle is in [`future-ideas.md` §10](../../plans/future-ideas.md#10-dark-mode); because the colors are variables, it is mostly a matter of redefining them.
 
 ### 4.3 Typography
 
@@ -318,10 +323,12 @@ See [`auth.md`](auth.md) for the full sequence. The frontend pieces:
 
 ### 7.1 HomePage `/`
 
-- Signed out, Home is a landing page (`components/home/Landing.tsx`): a decorative stack of editions, the headline "Your group's newsletter, together.", a primary **Sign up** (`/join`) and a secondary **Sign in** (`/signin`), the invite-only notice, **See a demo** (§17), and a three-step "How it works" (suggest & vote, everyone answers, read it together). Its copy names no cadence, because a signed-out visitor has no `/config` to read it from. The header's **Sign in** links to `/signin`, and is hidden on that page.
+- Signed out, Home is a landing page (`components/home/Landing.tsx`): a decorative stack of editions, the headline "Your group's newsletter, together.", a primary **See a demo** (§17) and a secondary **Sign in** (`/signin`), the invite-only notice ending in "**Received an invite?**" with a **Sign up** button the size of the two above (`/join`), and a three-step "How it works" (suggest & vote, everyone answers, read it together). The demo and sign-in lead because the app is invite-only: most first-time visitors have nothing to sign up for yet, and the **Sign up** button sits under the one condition that makes it useful, having an invite. Its copy names no cadence, because a signed-out visitor has no `/config` to read it from. The header's **Sign in** links to `/signin`, and is hidden on that page.
 - Shows only the current group (§4.1), not every membership; the header's group switcher changes which one. Calls `GET /config` (cached) and `GET /groups/{g}/newsletters` for that group.
+- Signed in with a group, Home is the group page, with no greeting: the header's group switcher names the group, and the page's `<h1>` carries the group name for screen readers only. At the top, below any install prompt (§14.4), is a `TabBar` of **Editions** (the default), **Leaderboard** (§7.9) and **Members**. The tab is the `?tab=` query parameter (`leaderboard` or `members`; missing or unknown means Editions), so a link can open a tab and a reload keeps it. Switching tabs replaces the history entry and stays on the same page, so nothing remounts or refetches `/config`. Each tab fetches only when it's shown, and its loading and error states stay inside the tab.
+- **Members** (`components/members/GroupMembers.tsx`) lists `GET /groups/{g}`'s `members` under an "{N} members" heading, read-only, in the same rows as the admin page's Members tab (§7.7, `MemberSummary`): avatar, name, "(you)" on the caller's row, an **admin** pill, and "{N} editions answered" or "joined {relative} · pending first answer". Role changes and removal stay on the admin page.
 - Renders editions newest first, in labeled sections (empty ones are hidden): **Taking suggestions** (the voting cycle), **Awaiting responses** (the open cycle), **This month's edition** (published, and its month is the current month in the group's timezone, via `utils/dates.ts#isCurrentCycleMonth`), **Past editions** (up to the 3 most recent published editions from earlier months). On a weekly deployment the third section is **This week's edition**: a published edition whose `publishedAt` is within the last 7 days (`utils/dates.ts#isCurrentEdition` covers both cadences; §14a). Open and voting cycles exist at once during the response window ([`lifecycle.md` §5.2](lifecycle.md#52-promote_and_opennl)).
-- The open edition, which has a deadline and needs the member's answers, is a hero card on the group's gradient. It shows progress from `NewsletterSummary.myPublishedCount` of `questionCount`, and a button: "Answer N more →" while questions are unanswered, otherwise one that opens the edition. The voting row shows the votes the member has left (`votesPerUserPerCycle − myVoteCount` from the cached candidates query that `CandidatesPage` also uses). Past editions stay plain rows.
+- The open edition, which has a deadline and needs the member's answers, is a hero card on the group's gradient. It shows progress from `NewsletterSummary.myAnsweredCount` (non-empty answers, any status) of `questionCount`, and a button: "Answer N more →" while questions are unanswered, otherwise one that opens the edition. The voting row shows the votes the member has left (`votesPerUserPerCycle − myVoteCount` from the cached candidates query that `CandidatesPage` also uses). Past editions stay plain rows.
 - Empty state when no memberships: "You haven't joined a group yet. Groups are invite-only: ask an admin of the group for an invite code, then paste it below." with a `<JoinForm/>`. This is where someone lands who signed in without an invite: Cognito still creates their identity ([`auth.md` §3.2](auth.md#32-why-this-is-fine)), but the app has nothing for them until they redeem one. It shows only once `/config` has loaded. Until then Home shows a spinner, and if `/config` fails, or is paused offline, it shows "Couldn't load your groups." with **Try again**, so a member never sees the join form.
 
 ### 7.2 NewsletterPage `/g/:g/n/:c`
@@ -329,9 +336,10 @@ See [`auth.md`](auth.md) for the full sequence. The frontend pieces:
 - `useNewsletter` fetches `GET /groups/{g}/newsletters/{c}`.
 - Renders one of three layouts:
   - `voting` → redirect to `/g/:g/upcoming` (the candidate UI is the right surface for that state)
-  - `open` → list of questions; each row shows: prompt, "your draft" preview if any, status pill (`Not started` / `Draft` / `Published`), CTA → respond
-  - `published` → questions list; each question expandable, showing all answers (with images, comments, reactions). Polls show stacked-bar tally with caller's vote highlighted.
+  - `open` → list of questions; each row shows: prompt, "your draft" preview if any, a status tile (✓ **Answered** for a non-empty draft or answer, ○ **Not started**, the word as screen-reader text), CTA → respond. Once the caller has a non-empty draft or answer on every question (`utils/responseProgress.ts#allQuestionsAnswered`), `CompletionCelebration` shows a one-time modal over the bigger confetti burst (`ConfettiBurst`, hidden under `prefers-reduced-motion`; §19): "You completed the newsletter!", a line that any answer stays editable until the deadline, and **Nice!** to dismiss (Escape too). It shows once per edition per device: the flag `celebrated:{groupId}/{cycleId}` is set in `appStorage` when it opens, and a storage error just means it may show again.
+  - `published` → questions list; each question expandable, showing all answers (with images, comments, reactions). Polls show stacked-bar tally with caller's vote highlighted and, unless the poll is anonymous, voter avatars under each bar ([`engagement.md` §4.4](engagement.md#44-pollwidgettsx)).
 - Notes:
+  - Above each prompt, `QuestionPrompt` shows one meta line: "Poll" for a poll, then "{name} asked", "asked anonymously", or "Every edition" for the standing question (`isStanding`, [`lifecycle.md` §14](lifecycle.md#14-the-standing-question)), joined with " · ". RespondPage shows the same line.
   - Every date on a group page is rendered in the group's timezone (`useMembership(groupId).timezone` from `/config`, via `utils/dates.ts#formatInZone` / `cycleLabels`), never the viewer's.
   - The published payload carries no `responseOpenAt`, so the month/year label comes from the cycle's `NewsletterSummary` (`useNewsletters`), falling back to `publishedAt`.
   - Published questions are expanded by default. Each has a chevron toggle that shows "N answers" while collapsed, and the question progress bar ends in a **Collapse all** / **Expand all** toggle.
@@ -347,24 +355,24 @@ See [`auth.md`](auth.md) for the full sequence. The frontend pieces:
 
 ### 7.3 RespondPage `/g/:g/n/:c/respond/:q`
 
-- For text questions: a markdown editor (textarea with live preview toggle), drag-and-drop image uploader, autosave indicator, Publish button.
+- For text questions: a markdown editor (textarea with live preview toggle), the "+" attach menu (§18) in place of a dedicated drop box, autosave indicator, **Done** button.
   - `useResponseEditor` hook manages in-memory `body` and a **debounced PUT** that fires once the user has stopped typing for `autosaveDebounceMs` (default 1500 ms). It also flushes on `blur` and on `visibilitychange → hidden`.
-  - Image upload flow detailed in [`media.md` §3](media.md#3-upload-flow-browser--s3).
-- For poll questions: option list with single-select, Publish button.
-- The page header reads "Question 2 of 5", with previous and next arrows to the neighbouring questions, so a member can answer every question without returning to the list. The prompt appears once, on the question card.
-- One banner shows the deadline (group TZ), and also carries the auto-publish note below while there's a draft. The header's countdown pill is the only other place the deadline shows.
-- A bottom bar holds the save state (a dot and a short label), **Done** and **Publish**. It's fixed to the bottom of the viewport but constrained to the app's width, and padded by `env(safe-area-inset-bottom)` (§11).
-- After publish, page becomes read-only with an "Edit" toggle that reopens editor (until cycle close).
+  - Image upload flow detailed in [`media.md` §3](media.md#3-upload-flow-browser--s3). Photos and GIFs both go through the "+" menu (§18); the whole editor (textarea and toolbar) is the drop target, and pasting an image into the textarea attaches it the same way.
+- For poll questions: option list with single-select, **Done** button.
+- The page header reads "Question 2 of 5", with previous and next arrows to the neighbouring questions in `displayOrder`, so a member can move through the edition without returning to the list. The eyebrow is the edition label (plus "Poll" for a poll), and the prompt appears once, on the question card. The header's countdown pill shows time until the deadline (group TZ) and pulses gently in the last 24 hours (§19).
+- **No manual publish** ([decision](../decisions.md#answers-publish-at-close)). Every save sends `publish: false`, and every non-empty answer is published at close ([`engagement.md` §3.6](engagement.md#36-auto-publish-at-close)). **Done** flushes any pending save (a poll waits for its in-flight pick), then goes to the next unanswered question in `displayOrder` after this one, wrapping around (`utils/responseProgress.ts#nextUnansweredQuestionId`), or back to the edition page when none is left. "Answered" means a non-empty draft or answer. Done works on a blank question too; it's disabled while an upload is in flight or a save has stopped on a 4xx (text), or while a pick is saving (poll). There is no separate exit button: the header's back arrow returns to the edition page.
+- A bottom bar holds the save state (a dot and a short label) and **Done**. It's fixed to the bottom of the viewport but constrained to the app's width, and padded by `env(safe-area-inset-bottom)` (§11).
+- An answer that is already `published` (saved by an older release that still published by hand) opens read-only with an "Edit" toggle that reopens the editor (until cycle close).
 - Notes:
   - Image tokens are inserted as `![alt](image:{imageId})` when an upload turns `ready`. Removing an image strips its tokens and drops its ID, then calls `DELETE /uploads/{id}` behind a permanent-delete `ConfirmDialog` ("This permanently deletes the image. It can't be recovered." — [`media.md` §8.0](media.md#80-explicit-deletion)/§9/§11.4), after the draft without it saves.
-  - Publish is disabled while the body is blank with no images, or while an upload is in flight.
+  - A picked GIF is inserted as `![title](giphy:{gifId})` at the cursor, up to 5 per answer (§18). GIFs carry no ID in `imageMediaIds` and no delete call — removing one is just deleting its token from the body.
   - Editing a published answer autosaves with `publish: false` (publishing is sticky server-side), and the editor says so.
   - A poll selection change on a published poll answer saves immediately.
   - Saves are serialized (one in flight, later edits coalesce). A 409 `CYCLE_NOT_OPEN` stops saving and makes the page read-only. Other 4xx errors stop retrying; only network errors and 5xx retry with backoff.
   - Blur, tab-hide and unmount flush only when `local` differs from the server, so opening a question and leaving does not create an empty draft.
   - The editor doesn't mount until the draft's `imageMediaIds` have been fetched (`GET /uploads/{id}`), because `ImageUploader` reads `initialImages` once. Mounting it empty would autosave the images away. An image that can't be fetched is dropped.
-  - A poll pick saves immediately as a draft (`publish:false`), the same as a text autosave. Publish sends `{kind:"poll", pollOptionId, publish:true}`.
-- While the caller's answer is a non-empty, unpublished draft, the page shows a persistent note: "Drafts are published automatically when responses close on {date in group tz}. Clear your answer if you don't want it included." ([`lifecycle.md` §8](lifecycle.md#8-race-conditions-and-idempotency), [`engagement.md` §3.6](engagement.md#36-auto-publish-at-close)). `DraftStatusBadge` copy becomes "Draft — publishes automatically at the deadline". The note hides once the cycle has closed; for a poll it shows only the first sentence, because a pick can't be cleared (`SaveResponseRequest.pollOptionId` is required; whether polls need a "clear" action is left open). The badge copy applies only to a settled save of a non-empty unpublished draft; saving, retrying and offline states keep their own copy.
+  - A poll pick saves immediately as a draft (`publish:false`), the same as a text autosave.
+- While the caller's answer is a non-empty, unpublished draft, a settled save's `DraftStatusBadge` reads "Saved · publishes at close" ([`lifecycle.md` §8](lifecycle.md#8-race-conditions-and-idempotency), [`engagement.md` §3.6](engagement.md#36-auto-publish-at-close)). That badge is the page's only auto-publish notice; the close time is in the header's countdown pill, and the full date is on the edition page. Saving, retrying and offline states keep their own copy.
 - **Concurrency: last-write-wins.** The server doesn't enforce optimistic-concurrency tokens (see [`api.md` §7.3](api.md#73-put-groupsgroupidnewsletterscycleidquestionsquestionidmy-response)) and the SPA does not implement a conflict-resolution UI. The debounced autosave makes interleaving rare — if a real conflict ever lands, the most recent save wins. We accept this trade for the v1 simplicity it buys; revisit if telemetry shows actual clobbering.
 
 ### 7.4 CandidatesPage `/g/:g/upcoming`
@@ -392,7 +400,7 @@ See [`auth.md`](auth.md) for the full sequence. The frontend pieces:
   ]);
   ```
 - Submit redirects back to candidates page with a toast.
-- The form also has an "Ask anonymously" checkbox (`isAnonymous`, default off) and mirrors the server's trimming and duplicate-label rules. Server `fieldErrors` map onto form fields.
+- The last control before **Submit** is a name switch (`role="switch"`, "Show my name"), on by default. On, the card reads "Asked by you" and the question carries the asker's name; off sends `isAnonymous: true`, and the card reads "Anonymous to the group" (an anonymous question shows no name to anyone, admins and the submitter included, [`api.md` §6.1](api.md#61-get-groupsgroupidcandidate-questions)). For a poll, a second switch sits beside it: "Anonymous votes", off by default, which sends `anonymousVotes: true`. The two are independent. The card then adds which rule applies: "Everyone sees who voted for what" or "Only the totals are shown" ([`engagement.md` §3.5](engagement.md#35-anonymity)). The form mirrors the server's trimming and duplicate-label rules. Server `fieldErrors` map onto form fields.
 
 ### 7.6 SettingsPage
 
@@ -422,7 +430,7 @@ Notes:
 
 ### 7.8 JoinPage `/join?code=...`
 
-`/join` is the sign-up flow. Groups are invite-only ([`auth.md`](auth.md)), so signing up means redeeming an invite. Home, `/signin` and `/join` all show the same notice (`components/auth/InviteOnlyNote.tsx`): "Invite only. You can't create an account without an invite code from a group." The backend doesn't enforce this at sign-up: anyone can still sign in with Google or Facebook and get an empty account ([`auth.md` §3.2](auth.md#32-why-this-is-fine)). Enforcing it is [`future-ideas.md` §15](../future-ideas.md#15-invite-only-accounts-enforced-at-sign-up). A three-step indicator (`components/auth/SignUpSteps.tsx`: Invite code → Sign in → You're in!) shows where a signed-out visitor is.
+`/join` is the sign-up flow. Groups are invite-only ([`auth.md`](auth.md)), so signing up means redeeming an invite. Home, `/signin` and `/join` all show the same notice (`components/auth/InviteOnlyNote.tsx`): "Invite only. You can't create an account without an invite code from a group." The backend doesn't enforce this at sign-up: anyone can still sign in with Google or Facebook and get an empty account ([`auth.md` §3.2](auth.md#32-why-this-is-fine)). Enforcing it is [`future-ideas.md` §12](../../plans/future-ideas.md#12-invite-only-accounts-enforced-at-sign-up). A three-step indicator (`components/auth/SignUpSteps.tsx`: Invite code → Sign in → You're in!) shows where a signed-out visitor is.
 
 If unauthenticated with no code: step 1, "Join your group", with the `<JoinForm/>`, the invite-only notice telling them to ask an admin of the group for an invite link, and a **Sign in** link for existing members. Submitting the form navigates to `/join?code=…`.
 
@@ -434,9 +442,9 @@ On an error, the page shows the reason and the join form again. Redemption happe
 
 If the user leaves the page before the redeem resolves, it still completes, and the stashed invite is cleared and the welcome toast shows, but the page doesn't switch `currentGroup` or navigate, so it never pulls them off the page they went to.
 
-### 7.9 LeaderboardPage `/g/:g/leaderboard`
+### 7.9 Leaderboard tab `/?tab=leaderboard`
 
-- `useLeaderboard` fetches `GET /groups/{g}/leaderboard` ([`api.md` §4.4](api.md#44-get-groupsgroupidleaderboard)). The page joins its raw stats with `useGroup`'s `members` for names and avatars.
+- Home's Leaderboard tab (§7.1, `components/leaderboard/GroupLeaderboard.tsx`). `useLeaderboard` fetches `GET /groups/{g}/leaderboard` ([`api.md` §4.4](api.md#44-get-groupsgroupidleaderboard)). The tab joins its raw stats with `useGroup`'s `members` for names and avatars.
 - A pure `buildBoards` turns the stats into boards, so a new board that uses an existing stat is a frontend-only change. The boards, in order:
   1. **Most-reacted answer**: `topAnswers`, each with its author, question prompt and reaction count, linking to its edition.
   2. **Most reactions received**: `reactionsReceived`.
@@ -444,8 +452,11 @@ If the user leaves the page before the redeem resolves, it still completes, and 
   4. **Longest streak**: `longestStreak`, with the current streak beside it when it's above 0. Streaks count published editions, so the value reads "4 in a row", with no month or week, and stays right across a cadence change.
   5. **Most questions asked**: `questionsAsked`.
   6. **Most comments written**: `commentsWritten`.
-- Each board ranks densely over the top 3 distinct values above 0: members who tie share a rank, and every member with one of those values is shown, so a board can list more than 3 members, and in a small group everyone with a value above 0. A board where nobody is above 0 is hidden. If every board is hidden, the page shows one empty state: "Superlatives show up once your group's first edition is out."
-- Linked from the published edition's header (§7.2). The members page in [`future-ideas.md` §7](../future-ideas.md#7-members-page-profile-fields-and-the-city-map) will link to it too, once it's built.
+- Each board ranks densely over the top 3 distinct values above 0: members who tie share a rank, and every member with one of those values is shown, so a board can list more than 3 members, and in a small group everyone with a value above 0. A board where nobody is above 0 is hidden. If every board is hidden, the tab shows one empty state: "Superlatives show up once your group's first edition is out."
+- The published edition's **Group leaderboard** link (§7.2) opens `/?tab=leaderboard`. `/g/:g/leaderboard` redirects there, and `AppShell` makes the URL's group current first (§4.1), so old links and bookmarks still land on the right group.
+- **Not built:**
+  - A switch for admins to turn the leaderboard off for their group. It would be a `Group.leaderboard_enabled` flag.
+  - Archival's effect on the most-reacted board, which is still open ([`archival.md` §5](archival.md#5-forward-compatibility)).
 
 ### 7.10 SignInPage `/signin?returnTo=...`
 
@@ -465,7 +476,7 @@ The app's own sign-in screen, in its theme: "Welcome back" under a greeting for 
 
 `useResponseEditor` keeps two layers:
 
-- **`server`**: last known `Response` from the server (`body`, `imageMediaIds`, etc. — image captions live on the `ImageMedia` row, not on the response)
+- **`server`**: last known `Response` from the server (`body`, `imageMediaIds`, etc.)
 - **`local`**: the user's working copy in the textarea
 
 ### 8.2 Save loop
@@ -475,7 +486,7 @@ The app's own sign-in screen, in its theme: "Welcome back" under a greeting for 
 3. PUT the current local state.
 4. On success → `server = response`.
 5. **No conflict handling**. The server uses last-write-wins ([`api.md` §7.3](api.md#73-put-groupsgroupidnewsletterscycleidquestionsquestionidmy-response)), so a successful save just becomes the new canonical state. There is no "Use server / Overwrite" UI.
-6. **Auto-publish at close.** `lambda-cycle-tick` publishes every non-empty draft when the response window closes ([`lifecycle.md` §8](lifecycle.md#8-race-conditions-and-idempotency), [`engagement.md` §3.6](engagement.md#36-auto-publish-at-close)) — the explicit Publish button still exists ("I'm done"), but an unpublished non-empty draft is no longer lost at the deadline. §7.3 above has the RespondPage warning copy.
+6. **Auto-publish at close.** `lambda-cycle-tick` publishes every non-empty draft when the response window closes ([`lifecycle.md` §8](lifecycle.md#8-race-conditions-and-idempotency), [`engagement.md` §3.6](engagement.md#36-auto-publish-at-close)) — this is how every answer gets published, since RespondPage has no Publish button. §7.3 above has the RespondPage warning copy.
 
 ### 8.3 Offline / failure
 
@@ -487,13 +498,16 @@ The app's own sign-in screen, in its theme: "Welcome back" under a greeting for 
 
 See [`media.md` §3](media.md#3-upload-flow-browser--s3) for the upload protocol. The editor inserts an image-token into the markdown body (`![](image:01HX...)`) and tracks the imageId in `imageMediaIds`. The renderer (`utils/markdown.tsx`, `MarkdownBody`) renders these tokens as `MediaImage`s once the image is `ready` ([`media.md` §7](media.md#7-image-references-in-markdown)). Removing an image also calls `DELETE /uploads/{id}` (real deletion, [`media.md` §8.0](media.md#80-explicit-deletion)) behind a `ConfirmDialog`, after the draft without it saves (§7.3 above).
 
+The visible dashed drop box is gone. `ImageUploader` (`components/responses/ImageUploader.tsx`) now renders only a labelled hidden `<input type="file">` (`ImageDropzone`) plus its tiles grid, and exposes an imperative handle — `openPicker()` and `acceptFiles(files)` — so the "+" attach menu (§18) and the composer's own drag/paste handling can drive it without owning upload state themselves.
+
 ---
 
 ## 9. Renderers
 
-- Markdown: `react-markdown` + `remark-gfm` for tables/strikethrough/checkboxes. Sanitized via `rehype-sanitize` with a custom schema that allows our `image:` tokens but rejects `<script>`/`<iframe>`/`<style>`/event handlers/`javascript:` URLs.
-  - `react-markdown` runs its own `urlTransform` before `rehype-sanitize`, and its default blanks any URL that isn't `http(s)`/`mailto`/etc. `utils/markdown.tsx` therefore passes `image:` through explicitly and defers to `defaultUrlTransform` for everything else.
+- Markdown: `react-markdown` + `remark-gfm` for tables/strikethrough/checkboxes. Sanitized via `rehype-sanitize` with a custom schema that allows our `image:` and `giphy:` tokens but rejects `<script>`/`<iframe>`/`<style>`/event handlers/`javascript:` URLs.
+  - `react-markdown` runs its own `urlTransform` before `rehype-sanitize`, and its default blanks any URL that isn't `http(s)`/`mailto`/etc. `utils/markdown.tsx` therefore passes `image:` and `giphy:` through explicitly and defers to `defaultUrlTransform` for everything else.
   - Only `image:{id}` tokens render inline. A remote `![](https://…)` renders as a link, because CSP `img-src` (§12.1) would block it and it would leak readers' IPs to its host.
+  - `giphy:{gifId}` tokens render as a `GiphyEmbed` (§18), capped per body (5 in an answer, 1 in a comment) and gated on `GIPHY_ID_RE` (`^[A-Za-z0-9]+$`) rather than `allowImages` — a comment keeps `allowImages={false}` for everything except its one GIF.
   - Raw HTML is never parsed (no `rehype-raw`).
 - Inline images in a published answer show the 1200px `displayUrl`, with the 400px `thumbUrl` as a blurred placeholder until it loads. Tapping an image in an answer's gallery or in a comment opens an in-app lightbox (`components/ui/Lightbox.tsx`) that swipes, or takes arrow keys, between that answer's images and closes on Escape, so the installed app never hands an image to a browser tab.
 - Polls render as horizontal stacked bars with percentages; caller's pick gets a ring highlight.
@@ -519,11 +533,11 @@ See [`media.md` §3](media.md#3-upload-flow-browser--s3) for the upload protocol
 - All interactive elements reachable by keyboard.
 - Keyboard focus: a global `:focus-visible` outline in `styles/tailwind.css` (2px `grape-ink`, offset 2px). Inputs don't suppress it with `focus:outline-none`.
 - Color contrast: WCAG AA, 4.5:1 for text and 3:1 for large text and control boundaries, met through the `-ink` text shades (§4.2). Not checked automatically — axe is not wired into Playwright.
-- Reduced motion: a global `prefers-reduced-motion: reduce` rule in `styles/tailwind.css` cuts every animation and transition to near zero, and animations are written as `motion-safe:` utilities. Effects started from script (the Web Animations API, view transitions) check `prefers-reduced-motion` first and skip themselves (§18).
+- Reduced motion: a global `prefers-reduced-motion: reduce` rule in `styles/tailwind.css` cuts every animation and transition to near zero, and animations are written as `motion-safe:` utilities. Effects started from script (the Web Animations API, view transitions) check `prefers-reduced-motion` first and skip themselves (§19).
 - Safe areas: `index.html` sets `viewport-fit=cover`, so the sticky header pads by `env(safe-area-inset-top)` and fixed bottom bars by `env(safe-area-inset-bottom)`, keeping them clear of the iOS status bar and home indicator in the installed app.
 - Destructive confirmations (`ConfirmDialog` with `tone="danger"`) focus **Cancel**, so pressing Enter doesn't delete.
 - Form errors announced via `aria-live="polite"` regions.
-- Alt text input next to each uploaded thumbnail in the editor (not enforced on publish).
+- Uploaded images have no caption or alt-text field: the answer or comment text around an image gives its context. An answer image's `alt` comes from its markdown token, which the editor inserts empty (so the image is decorative) unless the member types one ([`media.md` §7](media.md#7-image-references-in-markdown)). A comment image's link reads "Attached image".
 
 ---
 
@@ -552,14 +566,15 @@ Policy shape (origins substituted at build time):
   default-src 'self';
   script-src 'self';
   style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
-  img-src 'self' data: blob: {mediaBaseUrl};
+  img-src 'self' data: blob: {mediaBaseUrl} https://*.giphy.com;
   connect-src 'self' {apiBaseUrl} {uploadOrigins}
-    https://cognito-idp.us-east-1.amazonaws.com https://{cognitoHostedDomain};
+    https://cognito-idp.us-east-1.amazonaws.com https://{cognitoHostedDomain} https://api.giphy.com;
   font-src 'self' https://fonts.gstatic.com;
   base-uri 'self';
   form-action 'self' https://{cognitoHostedDomain};
   worker-src 'self';
-  manifest-src 'self'">
+  manifest-src 'self';
+  media-src 'self' https://*.giphy.com">
 ```
 
 Notes:
@@ -568,6 +583,7 @@ Notes:
 - `{mediaBaseUrl}` is the one processed-bucket origin every presigned image/avatar URL resolves to ([`media.md` §4.4](media.md#44-spa-usage)). `{uploadOrigins}` in `connect-src` is `VITE_UPLOAD_ORIGINS` (§13) — the two originals buckets' endpoints that `uploadToS3` `PUT`s against directly, space-separated.
 - `worker-src`/`manifest-src 'self'` cover the service worker and the PWA manifest.
 - Google Fonts origins (`fonts.googleapis.com`/`fonts.gstatic.com`) are needed because `index.html` loads Plus Jakarta Sans and Fraunces from Google. Self-hosting would drop the third-party origins and work offline, at the cost of adding font packages and `woff2` globs to the precache — not done.
+- `https://*.giphy.com` in `img-src` and `media-src`, and `https://api.giphy.com` in `connect-src`, are static additions (§18) — not built from a `VITE_*` origin, since GIPHY's hosts are fixed. There's no analytics-host entry: the client never fires GIPHY's `onload`/`onclick`/`onsent` URLs. `media-src` exists only for GIPHY today; a later voice-clips feature adds `blob:` and the clip media origin to it.
 - `frame-ancestors` cannot be expressed in a meta CSP — clickjacking protection is out of scope on a GitHub Pages host.
 - A Playwright "no CSP violations" test ([`testing-and-ci.md`](../development/testing-and-ci.md)) asserts the meta tag is present and that `img-src` includes the media origin and `connect-src` includes both upload origins.
 
@@ -654,7 +670,7 @@ The public key flows from `GET /config` at runtime (no `.env` needed for the SPA
 
 - Background sync for offline draft saves (Workbox `BackgroundSyncPlugin`). Not built; the current debounced-autosave + localStorage mirror covers tab-crash recovery.
 - Periodic background sync for prefetching open cycles. Not built — browser support is Chrome-only and not worth the complexity.
-- `share_target` manifest entry to receive shared images from other apps. Not built; see [`future-ideas.md`](../future-ideas.md).
+- `share_target` manifest entry to receive shared images from other apps. Not built; see [`future-ideas.md`](../../plans/future-ideas.md).
 
 ---
 
@@ -682,7 +698,7 @@ These fields MUST NOT appear in `frontend/src/types/api.ts` (which mirrors the O
 - Rich text editing beyond markdown.
 - @-mention notifications.
 - Search.
-- Reply comments — design sketch in [`future-ideas.md` §1](../future-ideas.md#1-reply-comments).
+- Reply comments — design sketch in [`future-ideas.md` §1](../../plans/future-ideas.md#1-reply-comments).
 - Email digests.
 - Per-user theme override.
 - Multi-account switcher.
@@ -717,17 +733,94 @@ Anyone can try the app without an account at `/demo`. The signed-out home screen
 - Sign-out doesn't revoke tokens or call Cognito's `/logout`; it only leaves the demo.
 - The idle-backend principle holds: the demo never reaches API Gateway.
 
-**Signed-in visitors** can open the demo too. It runs as Quinn and doesn't touch their stored session. A banner (`DemoBanner`) in the app header is on every demo page: "Demo. Sample groups — nothing you do here is saved." with **Sign in** and **Exit demo** buttons. If the browser holds a real session, it says instead that they're still signed in, but these aren't their groups and nothing is saved, and it drops **Sign in**. Exit returns them to their real home, still signed in.
+**Signed-in visitors** can open the demo too. It runs as Quinn and doesn't touch their stored session. A banner (`DemoBanner`) sits above the app header on every demo page, and scrolls away with the page so a pinned page header still covers the app bar: "Demo. Sample groups — nothing you do here is saved." with **Sign in** and **Exit demo** buttons. If the browser holds a real session, it says instead that they're still signed in, but these aren't their groups and nothing is saved, and it drops **Sign in**. Exit returns them to their real home, still signed in.
 
 **Sample photos.** The seeded published edition shows real photos, served from the site itself at `public/demo-media/` rather than S3. The service worker doesn't precache them (only JS, CSS, HTML and SVG are). They're freely licensed from Wikimedia Commons; `public/demo-media/CREDITS.txt`, deployed with them, gives the author, licence and source of each. The mock gives them absolute URLs, like presigned ones, because `mediaCacheKey` parses every image URL.
+
+**GIFs make no GIPHY calls either (§18).** `giphy/mockGiphy.ts` answers both the search and the batched "get by ID" call with three fixed fixtures served from `public/demo-media/`: two GIFs downloaded from GIPHY, one of them used twice, each with a PNG of its first frame for reduced motion (sources in that folder's `CREDITS.txt`). The owner chose real GIFs for the demo. GIPHY's terms bar re-hosting its media, which the app itself never does (§18.5). Fixture IDs are alphanumeric like GIPHY's, because the renderer drops any other ID. One seeded published answer carries a `giphy:demoparty` token. The off-site-request check below covers this the same way it covers the sample photos.
 
 **Copied invite links** (`utils/inviteUrl.ts`) are `/demo/join?code=…` in the demo, so they stay in it. `DEMO-JOIN-CODE` is the mock's working code.
 
 ---
 
-## 18. Motion
+**Tests.** Unit tests cover the path check, the no-network session (`demo.test.ts`), `AuthProvider` in the demo, the banner and the notifications copy. The Playwright `demo` project ([`testing-and-ci.md` §4.3](../development/testing-and-ci.md#43-playwright-e2e)) runs a non-mock build and checks that a demo session sends nothing off the site except web-font requests and leaves browser storage unchanged. It also checks that the sample photos load, and that an image uploaded to a comment shows the picked file.
 
-**Loud for accomplishments, quiet for routine actions.** Navigation and typing stay fast. Votes, reactions, publishing an answer and finishing the edition get a flourish.
+---
+
+## 18. The "+" attach menu and GIFs from GIPHY
+
+GIFs are **on for every group** — there is no `Group.gifs_enabled` and no backend involvement at all; the only gate is whether `VITE_GIPHY_API_KEY` is set for the running build (§18.5).
+
+### 18.1 `AttachMenu`
+
+`components/responses/AttachMenu.tsx` is the single **+** button and its menu, used by both `ResponseEditor` (§7.3/§8.4) and `CommentComposer` (`engagement.md` §1). It takes an `items: AttachMenuItem[]` prop — `{ key, icon, label, subtitle?, disabled?, onSelect }` — so each caller lists only what it has built; a later voice-clips item is one more entry, not a layout change. Today that's **Photo** (always) and **GIF** (only when `env.giphyApiKey` is set).
+
+- Built on `useDismissableMenu` (`components/ui/useDismissableMenu.ts`, shared with `GroupSwitcher`/`MembersTab`): outside click or Escape closes it, and Escape returns focus to the **+** button. Opening focuses the first *enabled* `[role="menuitem"]` — `useDismissableMenu`'s selector skips `:disabled` ones, since a capped item stays visible but inert.
+- `AttachMenu` itself handles Arrow Down/Up/Home/End to move focus between enabled items; Enter/Space activate the focused button natively.
+- `forwardRef`'s handle (`AttachMenuHandle.getAnchorEl()`) hands back the button's own wrapper element, so `GiphyPicker` (§18.2) can anchor its desktop popover to it without `AttachMenu` knowing anything about GIFs.
+- An item at its limit stays visible, `disabled`, with the reason as its `subtitle` — e.g. `"10/10 images"` for Photo, `"Already attached"` for a comment's one photo/GIF, or `"Temporarily disabled · GIPHY limit reached · back in 30s"` while GIPHY calls are paused (§18.4).
+
+### 18.2 Dropping, pasting, and the image uploader's new shape
+
+The dashed drop box is gone (§8.4). `ImageUploader` is now `forwardRef`-based: it exposes `openPicker()` (click its own hidden, labelled `<input type="file">`) and `acceptFiles(files)` (run the existing validation/upload path on an arbitrary file list). `ResponseEditor` and `CommentComposer` each:
+- wire the Photo menu item's `onSelect` to `openPicker()`;
+- make their whole composer (textarea + toolbar, not just the old box) the drop target, calling `acceptFiles` on drop — a non-image file still gets `ImageUploader`'s own "That file type isn't supported" error, since `acceptFiles` runs the same `validateFile` check a picked file would;
+- call `acceptFiles` with any image files found on `textarea`'s `onPaste`, so pasting a screenshot attaches it.
+
+`ImageDropzone` (`components/responses/ImageDropzone.tsx`) shrank to just that hidden input, with an accessible `label` prop (`"Add photos"` in the editor, `"Add a photo"` in a comment) — tests select it by label now, not a bare `input[type=file]` selector, since a later audio input would otherwise make that selector ambiguous.
+
+### 18.3 GIPHY picker and renderer
+
+- **`GiphyPicker`** (`components/responses/GiphyPicker.tsx`): a popover anchored to the **+** button on desktop, a bottom sheet on mobile (pure CSS breakpoint, same markup). Hard-coded suggestion chips (`lol`/`yes`/`wow`/`thank you`/`celebrate`); a search fires only on the search button, Enter, a chip, or **More GIFs** — never on keystroke. A query already searched while the picker is open is served from an in-memory `Map`, not a repeat request. States: idle, loading, results (2/3-column grid, paginated 50 at a time via `SEARCH_PAGE_SIZE`), empty, offline, generic error (with Retry), and rate-limited (§18.4). **More GIFs** appends the next page below the results already shown; while it loads only the button changes ("Loading…"), and if it fails the shown results stay.
+- **`giphy/giphyClient.ts`** is the one place that calls the real GIPHY API: `searchGifs(query, offset)` (Search) and `getGifsByIds(ids)` (Get GIFs by ID), both behind `isMockMode` (routes to `giphy/mockGiphy.ts` instead — §17). Every real fetch sets `referrerPolicy: "no-referrer"` and `credentials: "omit"`, checks the shared rate-limit store first, and marks it on a `429`. No `random_id` and no analytics ping is ever fetched or fired.
+- **`giphy/GiphyLookupProvider.tsx`** is a React context that makes the page's one batched `GET /v1/gifs?ids=…`: a caller collects every `giphy:` id the page will render (e.g. `NewsletterPage`'s `pageGiphyIds`, across every answer and comment; `ResponseEditor`'s own preview) and wraps that subtree once. `useGiphyGif(id)` resolves to `loading` / `rate-limited` / `offline` / `error` / `{ gif }` (`gif: null` means GIPHY no longer returns that id), and `useGiphyReload()` re-runs the batch. The underlying `useQuery` has `staleTime: Infinity`, `retry: false` and isn't persisted — there's no React Query persister in this app to exclude it from. It's disabled outright when `VITE_GIPHY_API_KEY` is unset (§18.5). When the id set changes (a GIF comment was just posted), the query key changes and the batch is fetched again — still one request — but `keepPreviousData` keeps the GIFs already resolved on screen, so only the new id shows a spinner.
+- **`GiphyEmbed`** (`components/newsletter/GiphyEmbed.tsx`) renders one resolved GIF: an autoplaying, looping, muted `<video>` of the `fixed_width` mp4 (mock/demo fixtures are animated `.gif` files instead, rendered as `<img>`), aspect ratio reserved from the GIF's own dimensions, a small "GIPHY" badge, and a reduced-motion fallback (the still frame behind a play/pause button). A rating above `pg-13` (`isAllowedGiphyRating`) renders nothing, even for a hand-typed token. A failed lookup shows a placeholder card with the token's title: "GIF unavailable offline." when the reader is offline, "Couldn't load this GIF." for any other failure, each with **Retry**; the rate-limited card is in §18.4.
+- **Markdown**: `utils/markdown.tsx`'s sanitize schema and `urlTransform` allow `giphy:` alongside `image:`; `GIPHY_ID_RE` (`^[A-Za-z0-9]+$`) gates which ids are looked up at all. `MarkdownBody` takes `maxGiphy`/`giphyVariant` props (5/`"answer"` for an answer, 1/`"comment"` for a comment) and enforces the cap on the body string before rendering (`capGiphyTokens`), independent of whatever the editor already enforced when the token was inserted. The open edition's draft preview (`NewsletterPage`'s `draftPreview`) strips `giphy:` tokens along with `image:` ones (`stripMediaTokens`).
+- **Storage**: a pick is `![title](giphy:{id})` in the body — plain text, so no route or schema change, and old clients render it as a link to its title. `giphyToken` builds it, replacing `[`, `]`, `\` and line breaks in GIPHY's title with spaces, since any of them would break the token. Comments append the token to the body on send rather than composing it inline; they show a preview chip (thumbnail + title + ✕) above the Post button while composing. The appended token counts toward the comment's 2000-character limit: the counter shows the length that will be sent, and Post is disabled with "too long to post with this GIF" when it's over.
+- **Read-only**: once the response window closes, `ResponseEditor` disables both attach-menu items and ignores dropped files.
+- **Drag and drop**: the composers' drop zones handle only drags that carry files (`utils/dragDrop.ts`'s `isFileDrag`), so dragging text into the textarea still works.
+
+### 18.4 The shared rate limit
+
+GIPHY's API key is the site's, so its hourly allowance is shared by everyone using the app. A `429` means the site, not the member, has used it up, and the copy says so.
+
+`state/giphyLimit.ts` is a small Zustand store, `useGiphyLimit`, holding `until: number | null` (when the current pause ends) and `consecutive429s`. GIPHY doesn't say when its window resets, so the client backs off and probes:
+- Each `429` (`markRateLimited()`) pauses all GIPHY calls for `giphyBackoffMs(consecutive429s)`: **10 s** after the first, **30 s** after the second, then doubling (1 min, 2 min, 4 min…), capped at an hour (`MAX_BACKOFF_MS`), since the allowance is hourly.
+- Any successful GIPHY response (`markSucceeded()`) resets the count, so the next `429` starts again at 10 s.
+- `giphyClient.ts` checks the pause before every real call (search or lookup) and fails without a request while it's active. A `429` from either side pauses both.
+- It isn't persisted, so a reload clears it.
+
+Components read it through `useGiphyCooldown()`, which returns `{ rateLimited, retryIn }` (`"10s"`, `"2 min"`). While a pause is active it re-renders its caller every second and once more when the pause ends, so the countdown stays current and a control disabled by the pause re-enables on its own.
+
+When a pause ends, whatever GIPHY refused is retried automatically. If the retry gets a `429` too, the next pause is longer:
+- `GiphyLookupProvider` re-runs the page's one batched lookup.
+- `GiphyPicker` re-sends the search that was refused.
+
+The copy, shared through `GIPHY_PAUSED_HEADLINE`/`GIPHY_PAUSED_REASON`, says GIFs are temporarily disabled because the site reached GIPHY's limit:
+- `GiphyPicker` shows a banner in place of the suggestion chips: "GIFs are temporarily disabled. This site has reached GIPHY's limit on requests, which is shared by everyone using it.", then "Your search will run again in 10s." or "GIFs come back in 10s.". It disables the search field, button, chips and **More GIFs**.
+- `AttachMenu`'s GIF item is disabled, with the subtitle "Temporarily disabled · GIPHY limit reached · back in 10s". The picker keeps no results between openings, so there would be nothing to pick.
+- `GiphyEmbed` shows a placeholder card with the token's title, the same headline and reason, and "Retrying in 10s…". There's no button, because the retry is automatic.
+
+### 18.5 Environment and CSP
+
+`VITE_GIPHY_API_KEY` (`src/env.ts`, `env.giphyApiKey: string | null`) is optional everywhere. Unset: the GIF menu item is hidden and `giphy:` tokens render as their title text with no lookup — the same degraded path an old client takes. `deploy.yml`/`release.yml` pass it in from the repo variables `DEV_VITE_GIPHY_API_KEY` (dev) and `VITE_GIPHY_API_KEY` (prod), set up in [`operator-setup.md` §11](../operations/operator-setup.md#11-giphy-api-keys) (variables, not secrets — GIPHY keys are public by design). CSP additions are in §12.1. The service worker's media routes only match the processed-media origin's `/img/`/`/avatar/` paths, so GIPHY traffic was never at risk of being cached there; nothing changed in `src/pwa/sw.ts`.
+
+### 18.6 Privacy
+
+GIFs are the one feature where something a member posts makes other members' browsers contact a third party ([D13](../decisions.md#d13)). A member searching sends GIPHY the search text; every reader of a page with a GIF sends the IDs of that page's GIFs and one media request per GIF. Both come with the reader's IP address, user agent and the time. GIPHY never receives names, emails, group names or any body text: a token carries only the GIF's ID and GIPHY's own title.
+
+The client keeps that to the minimum GIPHY's API needs:
+- **No referrer.** Every GIPHY fetch sets `referrerPolicy: "no-referrer"` and every media element `referrerpolicy="no-referrer"`, so the path, which contains the group ID, never leaves. `Origin` is still sent on API calls; it names only the app.
+- **No cookies.** API fetches use `credentials: "omit"`, and media elements use `crossorigin="anonymous"` (GIPHY's media hosts answer `Access-Control-Allow-Origin: *`).
+- **No analytics.** The client never fires the `onload`/`onclick`/`onsent` URLs in GIPHY's responses and never fetches a `random_id`, which would let GIPHY link a poster's device to the devices that view what they posted.
+- **No caching or proxying.** GIPHY's terms forbid both, so results live only in React Query memory and the service worker never stores GIPHY media (§18.5).
+- **Plain labelling.** The "Search GIPHY" placeholder and the "Powered by GIPHY" mark say where a search goes.
+
+---
+
+## 19. Motion
+
+**Loud for accomplishments, quiet for routine actions.** Navigation and typing stay fast. Votes, reactions and finishing the edition get a flourish.
 
 **Foundation.** `tailwind.config.ts` holds the motion tokens:
 - durations: `fast` 120ms, `base` 220ms, `slow` 400ms
@@ -740,8 +833,7 @@ Buttons, edition rows, candidate cards and interactive pills press down slightly
 
 | Moment | Effect |
 |---|---|
-| Publish an answer | The Publish button turns into a ✓ and `ConfettiBurst` plays (`state/celebration.ts`) |
-| Publish the last unanswered question | A full-screen "You're all in for {edition} 🎉", with a bigger burst |
+| Every question answered | `CompletionCelebration`'s one-time dialog (§7.2), over the bigger `ConfettiBurst` (`state/celebration.ts`, `celebrate({ big: true })`) |
 | Upvote | The vote tile springs and coral sparks burst. On the Top sort, the list reorders smoothly in a view transition. |
 | Reaction | The emoji pops, a copy floats up and fades, and the count bumps |
 | Home → edition | The edition row's date tile morphs into the page header's edition title (a view transition through `<Link viewTransition>` and a shared `view-transition-name`) |
@@ -756,5 +848,3 @@ Buttons, edition rows, candidate cards and interactive pills press down slightly
 - View transitions and scroll-driven animations are progressive enhancement: a browser without them simply skips the animation.
 - Every animation helper is a static import, because the app ships no lazy chunks (§14.2).
 - The confetti is hand-rolled CSS (`components/ui/ConfettiBurst.tsx`). `canvas-confetti`'s default instance builds a `blob:` worker, which CSP `worker-src 'self'` (§12.1) blocks.
-
-**Tests.** Unit tests cover the path check, the no-network session (`demo.test.ts`), `AuthProvider` in the demo, the banner and the notifications copy. The Playwright `demo` project ([`testing-and-ci.md` §4.3](../development/testing-and-ci.md#43-playwright-e2e)) runs a non-mock build and checks that a demo session sends nothing off the site except web-font requests and leaves browser storage unchanged. It also checks that the sample photos load, and that an image uploaded to a comment shows the picked file.

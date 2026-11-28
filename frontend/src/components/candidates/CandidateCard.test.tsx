@@ -22,7 +22,7 @@ function item(overrides: Partial<CandidateItemResponse> = {}): CandidateItemResp
 describe("CandidateCard", () => {
   it("springs the vote tile on a fresh vote but not on mount with an existing vote", () => {
     // Mounting already-voted (e.g. after a sort change) must not replay the spring — only an
-    // actual false→true transition does (`docs/design/frontend.md` §18).
+    // actual false→true transition does (`docs/design/frontend.md` §19).
     render(
       <CandidateCard
         item={item({ votedByMe: true })}

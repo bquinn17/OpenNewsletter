@@ -367,8 +367,7 @@ export interface paths {
         delete: operations["deleteUpload"];
         options?: never;
         head?: never;
-        /** Set or clear an image's caption (`docs/design/api.md` §9.6). Caller must own the image. */
-        patch: operations["patchUpload"];
+        patch?: never;
         trace?: never;
     };
     "/uploads/{imageId}/complete": {
@@ -709,6 +708,7 @@ export interface components {
             avatarUrl: string | null;
             /** Format: date-time */
             joinedAt: string;
+            /** @description Editions with at least one non-empty answer from this member, decided once at cycle close (not updated during the response window). */
             editionsAnswered: number;
         };
         LeaderboardResponse: {
@@ -719,6 +719,7 @@ export interface components {
         };
         MemberStatsResponse: {
             userId: string;
+            /** @description Editions with at least one non-empty answer from this member, decided once at cycle close (not updated during the response window). */
             editionsAnswered: number;
             /** @description Reactions from other members on this member's answers. */
             reactionsReceived: number;
@@ -787,7 +788,7 @@ export interface components {
         ResponseStatus: "draft" | "published";
         /** @enum {string} */
         NewsletterStatus: "voting" | "open" | "published" | "archived";
-        /** @description `null` (at the call site, not here) when `isAnonymous=true` and the caller is neither the submitter nor a group admin. */
+        /** @description `null` (at the call site, not here) when `isAnonymous=true`, for every caller: admins and the submitter included. */
         AskedBy: {
             userId: string;
             displayName: string;
@@ -805,6 +806,8 @@ export interface components {
             pollOptions?: components["schemas"]["PollOptionResponse"][];
             askedBy: components["schemas"]["AskedBy"] | null;
             isAnonymous: boolean;
+            /** @description Present exactly when `kind=poll`. Fixed when the poll is suggested. `true` means the published edition shows only the totals; `false` means it shows who picked each option (`docs/design/engagement.md` §3.5). */
+            anonymousVotes?: boolean;
             voteCount: number;
             votedByMe: boolean;
             /** Format: date-time */
@@ -825,10 +828,15 @@ export interface components {
             prompt: string;
             pollOptions?: components["schemas"]["CreatePollOptionRequest"][];
             /**
-             * @description Fixed at creation; hides `askedBy` from non-admin members when `true`.
+             * @description Fixed at creation; when `true`, `askedBy` is `null` for every caller, admins and the submitter included.
              * @default false
              */
             isAnonymous: boolean;
+            /**
+             * @description Polls only (`true` on a text question is a 422 `VALIDATION_FAILED`). Fixed at creation. When `false`, the published edition shows who picked each option; when `true`, only the totals.
+             * @default false
+             */
+            anonymousVotes: boolean;
         };
         CandidateVoteResponse: {
             questionId: string;
@@ -848,6 +856,8 @@ export interface components {
             questionCount: number;
             myDraftCount: number;
             myPublishedCount: number;
+            /** @description The caller's non-empty answers in this cycle, draft or published (text with a non-blank body or an image, or a poll pick). Every one publishes at close, so this is what "answered" means while a cycle is open. */
+            myAnsweredCount: number;
         };
         NewsletterListResponse: {
             items: components["schemas"]["NewsletterSummary"][];
@@ -871,7 +881,11 @@ export interface components {
             displayOrder: number;
             askedBy: components["schemas"]["AskedBy"] | null;
             isAnonymous: boolean;
+            /** @description True only for the standing question every cycle carries in addition to its promoted candidates (`docs/design/lifecycle.md` §14). */
+            isStanding: boolean;
             pollOptions?: components["schemas"]["PollOptionResponse"][];
+            /** @description Present exactly when `kind=poll`. Fixed when the poll is suggested. `true` means the published edition shows only the totals; `false` means it shows who picked each option (`docs/design/engagement.md` §3.5). */
+            anonymousVotes?: boolean;
             myResponse: components["schemas"]["MyResponseSummary"] | null;
         };
         PublishedImageResponse: {
@@ -887,7 +901,6 @@ export interface components {
             thumbUrl: string;
             width: number;
             height: number;
-            caption: string | null;
         };
         /** @description One comment (`docs/design/engagement.md` §1.1). Used both on the engagement routes and inline in the published newsletter. A soft-deleted comment has `deletedAt` set, an empty `body` and a null `image`. */
         CommentResponse: {
@@ -936,12 +949,19 @@ export interface components {
             comments: components["schemas"]["CommentResponse"][];
             reactionGroups: components["schemas"]["ReactionGroupResponse"][];
         };
+        /** @description One member who picked a poll option. Carries the name because a member who has left the group is still listed, and is no longer in the group's member list. */
+        PollVoter: {
+            userId: string;
+            displayName: string;
+        };
         PublishedPollOptionResponse: {
             optionId: string;
             label: string;
             voteCount: number;
+            /** @description Who picked this option, sorted by `displayName` (case-insensitive) then `userId`. Always empty when the poll's `anonymousVotes=true`. */
+            voters: components["schemas"]["PollVoter"][];
         };
-        /** @description Exactly one of `answers` (text) / `options`+`myVoteOptionId` (poll) is present, matching `kind`. */
+        /** @description Exactly one of `answers` (text) / `options`+`anonymousVotes`+`myVoteOptionId` (poll) is present, matching `kind`. */
         PublishedQuestionResponse: {
             questionId: string;
             kind: components["schemas"]["QuestionKind"];
@@ -949,8 +969,12 @@ export interface components {
             displayOrder: number;
             askedBy: components["schemas"]["AskedBy"] | null;
             isAnonymous: boolean;
+            /** @description True only for the standing question every cycle carries in addition to its promoted candidates (`docs/design/lifecycle.md` §14). */
+            isStanding: boolean;
             answers?: components["schemas"]["PublishedAnswerResponse"][];
             options?: components["schemas"]["PublishedPollOptionResponse"][];
+            /** @description Present exactly when `kind=poll`. Fixed when the poll is suggested. `true` means the published edition shows only the totals; `false` means it shows who picked each option (`docs/design/engagement.md` §3.5). */
+            anonymousVotes?: boolean;
             myVoteOptionId?: string;
         };
         /** @description Shape depends on `status`. `archived` is a bare 410, not modeled here. */
@@ -994,7 +1018,7 @@ export interface components {
             /** Format: date-time */
             publishedAt: string | null;
         };
-        /** @description Tagged by `kind`. Image captions are set separately via `PATCH /uploads/{imageId}` (§9.6), not part of this payload. */
+        /** @description Tagged by `kind`. */
         SaveResponseRequest: {
             /** @enum {string} */
             kind: "text";
@@ -1048,7 +1072,6 @@ export interface components {
             bytes: number;
             width: number | null;
             height: number | null;
-            caption: string | null;
             /** @description Presigned S3 GET URL, valid for up to 1 hour (`docs/design/media.md` §4.2); null until `status=ready`. */
             displayUrl: string | null;
             /** @description Presigned S3 GET URL, valid for up to 1 hour (`docs/design/media.md` §4.2); null until `status=ready`. */
@@ -1059,10 +1082,6 @@ export interface components {
             uploadedAt: string;
             /** Format: date-time */
             processedAt: string | null;
-        };
-        PatchUploadRequest: {
-            /** @description `null` or an all-whitespace string clears the caption. */
-            caption: string | null;
         };
         CreateAvatarRequest: {
             mimeType: components["schemas"]["AvatarMimeType"];
@@ -1409,7 +1428,7 @@ export interface operations {
                      *       "avatarColor": "teal",
                      *       "avatarMediaId": null,
                      *       "avatarUrl": null,
-                     *       "createdAt": "2026-01-15T18:04:00Z"
+                     *       "createdAt": "2026-01-15T18:04:00.000Z"
                      *     }
                      */
                     "application/json": components["schemas"]["UserResponse"];
@@ -1452,7 +1471,7 @@ export interface operations {
                      *       "avatarColor": "teal",
                      *       "avatarMediaId": null,
                      *       "avatarUrl": null,
-                     *       "createdAt": "2026-01-15T18:04:00Z"
+                     *       "createdAt": "2026-01-15T18:04:00.000Z"
                      *     }
                      */
                     "application/json": components["schemas"]["UserResponse"];
@@ -1493,7 +1512,7 @@ export interface operations {
                      * @example {
                      *       "code": "ABCD-EFGH-JKMN-PQRS",
                      *       "groupId": "018f2b6b-6c1b-7c3a-9d4e-2b3c4d5e6f7a",
-                     *       "expiresAt": "2026-02-01T00:00:00Z",
+                     *       "expiresAt": "2026-02-01T00:00:00.000Z",
                      *       "roleOnRedeem": "admin",
                      *       "boundEmail": "quinn@example.com"
                      *     }
@@ -1532,8 +1551,8 @@ export interface operations {
                      *           "status": "pending",
                      *           "roleOnRedeem": "member",
                      *           "createdBy": "018f2b6b-6c1b-7c3a-9d4e-1a2b3c4d5e6f",
-                     *           "createdAt": "2026-01-25T00:00:00Z",
-                     *           "expiresAt": "2026-02-01T00:00:00Z",
+                     *           "createdAt": "2026-01-25T00:00:00.000Z",
+                     *           "expiresAt": "2026-02-01T00:00:00.000Z",
                      *           "consumedBy": null,
                      *           "consumedAt": null,
                      *           "boundEmail": null
@@ -1668,7 +1687,7 @@ export interface operations {
                      *       },
                      *       "memberCount": 1,
                      *       "memberSoftCap": 50,
-                     *       "createdAt": "2026-01-01T00:00:00Z",
+                     *       "createdAt": "2026-01-01T00:00:00.000Z",
                      *       "members": [
                      *         {
                      *           "userId": "018f2b6b-6c1b-7c3a-9d4e-1a2b3c4d5e6f",
@@ -1676,7 +1695,7 @@ export interface operations {
                      *           "role": "admin",
                      *           "avatarColor": "teal",
                      *           "avatarUrl": null,
-                     *           "joinedAt": "2026-01-01T00:00:00Z",
+                     *           "joinedAt": "2026-01-01T00:00:00.000Z",
                      *           "editionsAnswered": 0
                      *         }
                      *       ]
@@ -1742,7 +1761,7 @@ export interface operations {
                      *       },
                      *       "memberCount": 1,
                      *       "memberSoftCap": 50,
-                     *       "createdAt": "2026-01-01T00:00:00Z",
+                     *       "createdAt": "2026-01-01T00:00:00.000Z",
                      *       "members": [
                      *         {
                      *           "userId": "018f2b6b-6c1b-7c3a-9d4e-1a2b3c4d5e6f",
@@ -1750,7 +1769,7 @@ export interface operations {
                      *           "role": "admin",
                      *           "avatarColor": "teal",
                      *           "avatarUrl": null,
-                     *           "joinedAt": "2026-01-01T00:00:00Z",
+                     *           "joinedAt": "2026-01-01T00:00:00.000Z",
                      *           "editionsAnswered": 0
                      *         }
                      *       ]
@@ -1850,7 +1869,7 @@ export interface operations {
                      *       "role": "admin",
                      *       "avatarColor": "teal",
                      *       "avatarUrl": null,
-                     *       "joinedAt": "2026-01-01T00:00:00Z",
+                     *       "joinedAt": "2026-01-01T00:00:00.000Z",
                      *       "editionsAnswered": 0
                      *     }
                      */
@@ -1943,12 +1962,13 @@ export interface operations {
                      *         {
                      *           "cycleId": "202606",
                      *           "status": "open",
-                     *           "responseOpenAt": "2026-06-01T00:00:00Z",
-                     *           "responseCloseAt": "2026-06-05T00:00:00Z",
+                     *           "responseOpenAt": "2026-06-01T00:00:00.000Z",
+                     *           "responseCloseAt": "2026-06-05T00:00:00.000Z",
                      *           "publishedAt": null,
                      *           "questionCount": 5,
                      *           "myDraftCount": 2,
-                     *           "myPublishedCount": 0
+                     *           "myPublishedCount": 0,
+                     *           "myAnsweredCount": 2
                      *         }
                      *       ],
                      *       "nextCursor": null
@@ -1987,8 +2007,8 @@ export interface operations {
                      * @example {
                      *       "cycleId": "202606",
                      *       "status": "published",
-                     *       "responseCloseAt": "2026-06-05T00:00:00Z",
-                     *       "publishedAt": "2026-06-05T00:00:01Z",
+                     *       "responseCloseAt": "2026-06-05T00:00:00.000Z",
+                     *       "publishedAt": "2026-06-05T00:00:01.000Z",
                      *       "questions": [
                      *         {
                      *           "questionId": "018f2b6b-6c1b-7c3a-9d4e-3c4d5e6f7a8b",
@@ -2002,6 +2022,7 @@ export interface operations {
                      *             "avatarUrl": null
                      *           },
                      *           "isAnonymous": false,
+                     *           "isStanding": false,
                      *           "answers": [
                      *             {
                      *               "responseId": "018f2b6b-6c1b-7c3a-9d4e-4d5e6f7a8b9c",
@@ -2009,7 +2030,7 @@ export interface operations {
                      *               "displayName": "Quinn",
                      *               "body": "Lake 22, hands down.",
                      *               "images": [],
-                     *               "publishedAt": "2026-06-03T12:00:00Z",
+                     *               "publishedAt": "2026-06-03T12:00:00.000Z",
                      *               "comments": [],
                      *               "reactionGroups": [
                      *                 {
@@ -2028,18 +2049,36 @@ export interface operations {
                      *           "displayOrder": 1,
                      *           "askedBy": null,
                      *           "isAnonymous": true,
+                     *           "isStanding": false,
                      *           "options": [
                      *             {
                      *               "optionId": "018f2b6b-6c1b-7c3a-9d4e-6f7a8b9c0d1e",
                      *               "label": "Mt Si",
-                     *               "voteCount": 4
+                     *               "voteCount": 1,
+                     *               "voters": [
+                     *                 {
+                     *                   "userId": "018f2b6b-6c1b-7c3a-9d4e-2b3c4d5e6f7a",
+                     *                   "displayName": "Quinn"
+                     *                 }
+                     *               ]
                      *             },
                      *             {
                      *               "optionId": "018f2b6b-6c1b-7c3a-9d4e-7a8b9c0d1e2f",
                      *               "label": "Lake 22",
-                     *               "voteCount": 7
+                     *               "voteCount": 2,
+                     *               "voters": [
+                     *                 {
+                     *                   "userId": "018f2b6b-6c1b-7c3a-9d4e-3c4d5e6f7a8b",
+                     *                   "displayName": "Robin"
+                     *                 },
+                     *                 {
+                     *                   "userId": "018f2b6b-6c1b-7c3a-9d4e-4d5e6f7a8b9c",
+                     *                   "displayName": "Sam"
+                     *                 }
+                     *               ]
                      *             }
                      *           ],
+                     *           "anonymousVotes": false,
                      *           "myVoteOptionId": "018f2b6b-6c1b-7c3a-9d4e-7a8b9c0d1e2f"
                      *         }
                      *       ]
@@ -2097,7 +2136,7 @@ export interface operations {
                      *           "isAnonymous": false,
                      *           "voteCount": 7,
                      *           "votedByMe": true,
-                     *           "submittedAt": "2026-05-20T00:00:00Z"
+                     *           "submittedAt": "2026-05-20T00:00:00.000Z"
                      *         },
                      *         {
                      *           "questionId": "018f2b6b-6c1b-7c3a-9d4e-3c4d5e6f7a8b",
@@ -2117,7 +2156,7 @@ export interface operations {
                      *           "isAnonymous": true,
                      *           "voteCount": 5,
                      *           "votedByMe": false,
-                     *           "submittedAt": "2026-05-21T00:00:00Z"
+                     *           "submittedAt": "2026-05-21T00:00:00.000Z"
                      *         }
                      *       ],
                      *       "nextCursor": null
@@ -2146,14 +2185,15 @@ export interface operations {
                  * @example {
                  *       "kind": "text",
                  *       "prompt": "What's your favorite hike of the year?",
-                 *       "isAnonymous": false
+                 *       "isAnonymous": false,
+                 *       "anonymousVotes": false
                  *     }
                  */
                 "application/json": components["schemas"]["CreateCandidateRequest"];
             };
         };
         responses: {
-            /** @description The created candidate, with `askedBy` populated (the submitter always sees their own attribution). */
+            /** @description The created candidate. `askedBy` is `null` when `isAnonymous=true`, even for the submitter. */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -2173,7 +2213,7 @@ export interface operations {
                      *       "isAnonymous": false,
                      *       "voteCount": 0,
                      *       "votedByMe": false,
-                     *       "submittedAt": "2026-05-22T00:00:00Z"
+                     *       "submittedAt": "2026-05-22T00:00:00.000Z"
                      *     }
                      */
                     "application/json": components["schemas"]["CandidateItemResponse"];
@@ -2329,7 +2369,7 @@ export interface operations {
                      *       "status": "draft",
                      *       "body": "Lake 22, hands down.",
                      *       "imageMediaIds": [],
-                     *       "updatedAt": "2026-06-02T10:00:00Z",
+                     *       "updatedAt": "2026-06-02T10:00:00.000Z",
                      *       "publishedAt": null
                      *     }
                      */
@@ -2384,7 +2424,7 @@ export interface operations {
                      *           "displayName": "Alex",
                      *           "body": "Same — the switchbacks are brutal.",
                      *           "image": null,
-                     *           "createdAt": "2026-06-05T09:00:00Z",
+                     *           "createdAt": "2026-06-05T09:00:00.000Z",
                      *           "editedAt": null,
                      *           "deletedAt": null
                      *         }
@@ -2450,10 +2490,9 @@ export interface operations {
                      *         "displayUrl": "https://opennewsletter-media-processed-prod-123456789012.s3.us-east-1.amazonaws.com/img/g/202606/display.webp?X-Amz-Expires=3600&X-Amz-Signature=3b1f…",
                      *         "thumbUrl": "https://opennewsletter-media-processed-prod-123456789012.s3.us-east-1.amazonaws.com/img/g/202606/thumb.webp?X-Amz-Expires=3600&X-Amz-Signature=3b1f…",
                      *         "width": 1200,
-                     *         "height": 800,
-                     *         "caption": null
+                     *         "height": 800
                      *       },
-                     *       "createdAt": "2026-06-05T09:00:00Z",
+                     *       "createdAt": "2026-06-05T09:00:00.000Z",
                      *       "editedAt": null,
                      *       "deletedAt": null
                      *     }
@@ -2549,8 +2588,8 @@ export interface operations {
                      *       "displayName": "Alex",
                      *       "body": "Same — the switchbacks are brutal. Worth it though.",
                      *       "image": null,
-                     *       "createdAt": "2026-06-05T09:00:00Z",
-                     *       "editedAt": "2026-06-05T09:10:00Z",
+                     *       "createdAt": "2026-06-05T09:00:00.000Z",
+                     *       "editedAt": "2026-06-05T09:10:00.000Z",
                      *       "deletedAt": null
                      *     }
                      */
@@ -2819,12 +2858,11 @@ export interface operations {
                      *       "bytes": 4823920,
                      *       "width": 4032,
                      *       "height": 3024,
-                     *       "caption": null,
                      *       "displayUrl": "https://opennewsletter-media-processed-prod-123456789012.s3.us-east-1.amazonaws.com/img/018f2b6b-6c1b-7c3a-9d4e-2b3c4d5e6f7a/202606/018f2b6b-6c1b-7c3a-9d4e-3c4d5e6f7a8b/018f2b6b-6c1b-7c3a-9d4e-1a2b3c4d5e6f/018f2b6b-6c1b-7c3a-9d4e-4d5e6f7a8b9c/display.webp?X-Amz-Expires=3600&X-Amz-Signature=3b1f…",
                      *       "thumbUrl": "https://opennewsletter-media-processed-prod-123456789012.s3.us-east-1.amazonaws.com/img/018f2b6b-6c1b-7c3a-9d4e-2b3c4d5e6f7a/202606/018f2b6b-6c1b-7c3a-9d4e-3c4d5e6f7a8b/018f2b6b-6c1b-7c3a-9d4e-1a2b3c4d5e6f/018f2b6b-6c1b-7c3a-9d4e-4d5e6f7a8b9c/thumb.webp?X-Amz-Expires=3600&X-Amz-Signature=3b1f…",
                      *       "errorMessage": null,
-                     *       "uploadedAt": "2026-06-02T10:00:00Z",
-                     *       "processedAt": "2026-06-02T10:00:04Z"
+                     *       "uploadedAt": "2026-06-02T10:00:00.000Z",
+                     *       "processedAt": "2026-06-02T10:00:04.000Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ImageMediaResponse"];
@@ -2863,70 +2901,6 @@ export interface operations {
             };
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
-        };
-    };
-    patchUpload: {
-        parameters: {
-            query: {
-                /** @example 018f2b6b-6c1b-7c3a-9d4e-2b3c4d5e6f7a */
-                groupId: components["parameters"]["GroupIdQuery"];
-                /**
-                 * @description Required with `groupId` because an ImageMedia row is keyed by `(groupId, cycleId, imageId)` (`docs/design/data-model.md` §2.10).
-                 * @example 202606
-                 */
-                cycleId: components["parameters"]["CycleIdQuery"];
-            };
-            header?: never;
-            path: {
-                /** @example 018f2b6b-6c1b-7c3a-9d4e-4d5e6f7a8b9c */
-                imageId: components["parameters"]["ImageIdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                /**
-                 * @example {
-                 *       "caption": "Cocoa thermos at mile two."
-                 *     }
-                 */
-                "application/json": components["schemas"]["PatchUploadRequest"];
-            };
-        };
-        responses: {
-            /** @description The updated image. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    /**
-                     * @example {
-                     *       "imageId": "018f2b6b-6c1b-7c3a-9d4e-4d5e6f7a8b9c",
-                     *       "userId": "018f2b6b-6c1b-7c3a-9d4e-1a2b3c4d5e6f",
-                     *       "groupId": "018f2b6b-6c1b-7c3a-9d4e-2b3c4d5e6f7a",
-                     *       "cycleId": "202606",
-                     *       "questionId": "018f2b6b-6c1b-7c3a-9d4e-3c4d5e6f7a8b",
-                     *       "purpose": "response",
-                     *       "mimeType": "image/png",
-                     *       "status": "pending",
-                     *       "bytes": 1048576,
-                     *       "width": null,
-                     *       "height": null,
-                     *       "caption": "Cocoa thermos at mile two.",
-                     *       "displayUrl": null,
-                     *       "thumbUrl": null,
-                     *       "errorMessage": null,
-                     *       "uploadedAt": "2026-06-02T10:00:00Z",
-                     *       "processedAt": null
-                     *     }
-                     */
-                    "application/json": components["schemas"]["ImageMediaResponse"];
-                };
-            };
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            422: components["responses"]["ValidationFailed"];
         };
     };
     completeUpload: {
@@ -2968,12 +2942,11 @@ export interface operations {
                      *       "bytes": 16777216,
                      *       "width": null,
                      *       "height": null,
-                     *       "caption": null,
                      *       "displayUrl": null,
                      *       "thumbUrl": null,
                      *       "errorMessage": "IMAGE_TOO_LARGE",
-                     *       "uploadedAt": "2026-06-02T10:00:00Z",
-                     *       "processedAt": "2026-06-02T10:00:02Z"
+                     *       "uploadedAt": "2026-06-02T10:00:00.000Z",
+                     *       "processedAt": "2026-06-02T10:00:02.000Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ImageMediaResponse"];
@@ -3052,8 +3025,8 @@ export interface operations {
                      *       "bytes": 204800,
                      *       "avatarUrl": "https://opennewsletter-media-processed-prod-123456789012.s3.us-east-1.amazonaws.com/avatar/018f2b6b-6c1b-7c3a-9d4e-5e6f7a8b9c0d/display.webp?X-Amz-Expires=3600&X-Amz-Signature=3b1f…",
                      *       "errorMessage": null,
-                     *       "uploadedAt": "2026-06-02T10:00:00Z",
-                     *       "processedAt": "2026-06-02T10:00:01Z"
+                     *       "uploadedAt": "2026-06-02T10:00:00.000Z",
+                     *       "processedAt": "2026-06-02T10:00:01.000Z"
                      *     }
                      */
                     "application/json": components["schemas"]["AvatarMediaResponse"];
@@ -3176,8 +3149,8 @@ export interface operations {
                      *           "subscriptionId": "Wk0fV7cQx8yHn2Jp3sLqT9aBcDeFgHiJkLmNoPqRsTu",
                      *           "endpoint": "https://fcm.googleapis.com/fcm/send/c1KrmpTuRm0:APA91bG",
                      *           "userAgent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/129.0",
-                     *           "createdAt": "2026-10-05T14:00:00Z",
-                     *           "lastSuccessAt": "2026-10-05T14:01:00Z",
+                     *           "createdAt": "2026-10-05T14:00:00.000Z",
+                     *           "lastSuccessAt": "2026-10-05T14:01:00.000Z",
                      *           "failureCount": 0
                      *         }
                      *       ]
@@ -3316,7 +3289,7 @@ export interface operations {
                      * @example {
                      *       "status": "ok",
                      *       "version": "161cb16",
-                     *       "buildAt": "2026-09-27T18:00:00Z"
+                     *       "buildAt": "2026-09-27T18:00:00.000Z"
                      *     }
                      */
                     "application/json": components["schemas"]["HealthResponse"];

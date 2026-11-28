@@ -1,7 +1,8 @@
 import clsx from "clsx";
 import { Link } from "react-router-dom";
 import type { components } from "../../types/api";
-import { stripImageTokens } from "../../utils/markdown";
+import { stripMediaTokens } from "../../utils/markdown";
+import { isQuestionAnswered } from "../../utils/responseProgress";
 import { QuestionPrompt } from "./QuestionPrompt";
 
 type S = components["schemas"];
@@ -16,18 +17,19 @@ function draftPreview(question: S["OpenQuestionResponse"]): string | null {
     return option ? option.label : null;
   }
   if (!myResponse.body) return null;
-  const stripped = stripImageTokens(myResponse.body);
+  const stripped = stripMediaTokens(myResponse.body);
   if (!stripped) return null;
   return stripped.length > PREVIEW_MAX_CHARS
     ? `${stripped.slice(0, PREVIEW_MAX_CHARS).trimEnd()}…`
     : stripped;
 }
 
-type StatusLabel = "Not started" | "Draft" | "Published";
+type StatusLabel = "Not started" | "Answered";
 
-function statusLabel(myResponse: S["MyResponseSummary"] | null): StatusLabel {
-  if (!myResponse) return "Not started";
-  return myResponse.status === "published" ? "Published" : "Draft";
+// Every non-empty answer publishes at close, so a row says whether there's an answer, not
+// whether it's published (`docs/design/frontend.md` §7.2).
+function statusLabel(question: S["OpenQuestionResponse"]): StatusLabel {
+  return isQuestionAnswered(question) ? "Answered" : "Not started";
 }
 
 /**
@@ -35,8 +37,7 @@ function statusLabel(myResponse: S["MyResponseSummary"] | null): StatusLabel {
  * sr-only text, never signals status alone (`docs/development/coding-standards.md` §3.10).
  */
 const STATUS_TILE: Record<StatusLabel, { className: string; icon: string }> = {
-  Published: { className: "bg-mint/15 text-mint-ink", icon: "✓" },
-  Draft: { className: "bg-sun/30 text-sun-ink", icon: "…" },
+  Answered: { className: "bg-mint/15 text-mint-ink", icon: "✓" },
   "Not started": { className: "bg-cream text-inkmuted", icon: "○" },
 };
 
@@ -51,7 +52,7 @@ type Props = {
  * (`docs/design/frontend.md` §7.2), with the response status in the icon tile.
  */
 export function OpenQuestionRow({ question, groupId, cycleId }: Props) {
-  const status = statusLabel(question.myResponse);
+  const status = statusLabel(question);
   const preview = draftPreview(question);
   const tile = STATUS_TILE[status];
 
@@ -75,6 +76,7 @@ export function OpenQuestionRow({ question, groupId, cycleId }: Props) {
           kind={question.kind}
           askedBy={question.askedBy}
           isAnonymous={question.isAnonymous}
+          isStanding={question.isStanding}
         />
         {preview && <div className="mt-1 text-sm text-inkmuted">{preview}</div>}
       </div>

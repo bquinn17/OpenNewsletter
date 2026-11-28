@@ -2,7 +2,7 @@ import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
 import clsx from "clsx";
 import { useToasts, type Toast } from "../../state/toast";
 
-/** Past this horizontal drag, a swipe dismisses instead of snapping back (`docs/design/frontend.md` §18). */
+/** Past this horizontal drag, a swipe dismisses instead of snapping back (`docs/design/frontend.md` §19). */
 const SWIPE_DISMISS_PX = 80;
 
 export function ToastStack() {

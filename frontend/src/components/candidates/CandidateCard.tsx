@@ -22,7 +22,7 @@ const SPARK_DURATION_MS = 450;
 
 export function CandidateCard({ item, timezone, disabled, pending, onToggleVote }: Props) {
   // Springs the vote tile and bursts a few coral sparks on a fresh vote, but not on an un-vote
-  // (`docs/design/frontend.md` §18). `wasVotedRef` tracks the previous prop value across renders
+  // (`docs/design/frontend.md` §19). `wasVotedRef` tracks the previous prop value across renders
   // so the effect only fires on the false→true transition, and `popKey` forces the button to
   // remount so the animation restarts on every vote, not just the first.
   const wasVotedRef = useRef(item.votedByMe);
@@ -139,7 +139,6 @@ export function CandidateCard({ item, timezone, disabled, pending, onToggleVote 
               month: "short",
               day: "numeric",
             })}
-            {item.isAnonymous ? " · anonymous" : ""}
           </div>
         </div>
       </div>

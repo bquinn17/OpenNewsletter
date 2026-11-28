@@ -3,17 +3,15 @@
 //! Runs identically whether triggered by the EventBridge schedule or the dev
 //! `POST /admin/dev/tick/cycle` route — both call [`run_tick`].
 
-use chrono::{DateTime, Utc};
-use chrono_tz::Tz;
 use domain::api::{CycleTransition, DevTickCycleResponse};
 use domain::{
     CandidateQuestion, CycleId, GroupId, LockedQuestion, MemberStats, Newsletter, NewsletterStatus,
-    Response, ResponseStatus, UserId,
+    QuestionId, QuestionKind, Response, ResponseStatus, Timestamp, UserId,
 };
 use futures::StreamExt;
 use persistence::responses::AutoPublishOutcome;
 use persistence::{groups, member_stats, newsletters, questions, responses, Repo, RepoError};
-use shared::config::STREAK_SETTLE_CONCURRENCY;
+use shared::config::{STANDING_QUESTION_PROMPT, STREAK_SETTLE_CONCURRENCY};
 use shared::cycle_time::CycleCadence;
 use std::collections::{HashMap, HashSet};
 
@@ -34,7 +32,7 @@ pub async fn run_tick_with(
     notifier: &dyn Notifier,
     cadence: CycleCadence,
 ) -> DevTickCycleResponse {
-    let now = Utc::now();
+    let now = Timestamp::now();
     let mut transitions = Vec::new();
 
     transitions.extend(create_first_cycles(repo, cadence).await);
@@ -157,17 +155,17 @@ async fn create_first_cycle(
         return None;
     }
 
-    let tz: Tz = match group.timezone.parse() {
-        Ok(tz) => tz,
-        Err(_) => {
+    let tz = match shared::cycle_time::time_zone(&group.timezone) {
+        Some(tz) => tz,
+        None => {
             tracing::error!(group_id = %group_id, timezone = %group.timezone, "group has an invalid timezone; cannot create its first voting cycle");
             return None;
         }
     };
     let schedule = shared::cycle_time::next_cycle_schedule(
         cadence,
-        Utc::now(),
-        tz,
+        Timestamp::now(),
+        &tz,
         group.cycle_settings.response_window_days,
     );
 
@@ -211,7 +209,7 @@ async fn promote_and_open(
     repo: &Repo,
     notifier: &dyn Notifier,
     nl: &Newsletter,
-    now: DateTime<Utc>,
+    now: Timestamp,
     cadence: CycleCadence,
 ) -> Vec<CycleTransition> {
     let group = match groups::get_group(repo, &nl.group_id).await {
@@ -247,7 +245,8 @@ async fn promote_and_open(
     chosen.sort_by(CandidateQuestion::promotion_order);
     chosen.truncate(nl.questions_to_promote(&group.cycle_settings) as usize);
 
-    let locked: Vec<LockedQuestion> = chosen
+    let promoted_count = chosen.len();
+    let mut locked: Vec<LockedQuestion> = chosen
         .into_iter()
         .enumerate()
         .map(|(idx, c)| LockedQuestion {
@@ -258,11 +257,28 @@ async fn promote_and_open(
             prompt: c.prompt,
             poll_options: c.poll_options,
             display_order: idx as u32,
-            submitted_by: c.submitted_by,
+            submitted_by: Some(c.submitted_by),
             is_anonymous: c.is_anonymous,
+            anonymous_votes: c.anonymous_votes,
             locked_at: now,
         })
         .collect();
+
+    // The standing question (§14): always appended last, regardless of the
+    // candidate pool, and never counted against `questionsPerCycle`.
+    locked.push(LockedQuestion {
+        question_id: QuestionId::generate(),
+        group_id: nl.group_id.clone(),
+        cycle_id: nl.cycle_id.clone(),
+        kind: QuestionKind::Text,
+        prompt: STANDING_QUESTION_PROMPT.into(),
+        poll_options: None,
+        display_order: promoted_count as u32,
+        submitted_by: None,
+        is_anonymous: false,
+        anonymous_votes: false,
+        locked_at: now,
+    });
 
     let mut opened = nl.clone();
     opened.status = NewsletterStatus::Open;
@@ -367,11 +383,11 @@ async fn create_next_voting_cycle(
     group: &domain::Group,
     cadence: CycleCadence,
     current: &CycleId,
-    current_close: DateTime<Utc>,
+    current_close: Timestamp,
 ) -> Option<CycleId> {
-    let tz: Tz = match group.timezone.parse() {
-        Ok(tz) => tz,
-        Err(_) => {
+    let tz = match shared::cycle_time::time_zone(&group.timezone) {
+        Some(tz) => tz,
+        None => {
             tracing::error!(group_id = %group_id, timezone = %group.timezone, "group has an invalid timezone; cannot create its next voting cycle");
             return None;
         }
@@ -380,7 +396,7 @@ async fn create_next_voting_cycle(
         cadence,
         current,
         current_close,
-        tz,
+        &tz,
         group.cycle_settings.response_window_days,
     ) else {
         tracing::error!(group_id = %group_id, cycle_id = %current, "cycle id is not valid under this deployment's cadence; cannot create its next voting cycle");
@@ -414,9 +430,10 @@ async fn publish(
     repo: &Repo,
     notifier: &dyn Notifier,
     nl: &Newsletter,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Option<CycleTransition> {
-    let sweep = auto_publish_drafts(repo, nl).await;
+    let mut sweep = auto_publish_drafts(repo, nl).await;
+    sweep.failed += bump_answerers(repo, nl, &sweep.answerers).await;
     if sweep.failed > 0 {
         let max = shared::config::AUTO_PUBLISH_MAX_FAILED_SWEEPS;
         match newsletters::record_failed_sweep(repo, &nl.group_id, &nl.cycle_id).await {
@@ -470,13 +487,26 @@ pub struct SweepReport {
     pub published: u32,
     /// Drafts left unpublished by an error. An answer row that won't
     /// deserialize counts as one, and so does a question whose answers
-    /// couldn't be listed at all.
+    /// couldn't be listed at all. [`publish`] also folds in any
+    /// `editions_answered` bump that failed for a reason other than
+    /// "already counted", so a failed bump keeps the cycle open and retries
+    /// on the next tick, the same as a failed draft publish.
     pub failed: u32,
     /// Every user with at least one `published` answer to a locked question,
     /// after the sweep — i.e. answers that were already published plus
     /// drafts this pass just published. Feeds streak settlement (§5.3): the
     /// AP14 reads this sweep already did are reused instead of re-listing.
     pub authors: HashSet<UserId>,
+    /// Every user with at least one *non-empty* answer to a locked question,
+    /// after the sweep, regardless of status — a published row counts only
+    /// if [`Response::is_non_empty`] still holds, since publishing is sticky
+    /// and a member can empty an answer after publishing it. A draft counts
+    /// only if this pass (or a concurrent one) actually published it; one
+    /// skipped by [`responses::has_live_content`] doesn't. Feeds the
+    /// `editions_answered` bump (`docs/design/data-model.md` §4 #4a,
+    /// `docs/design/lifecycle.md` §5.3) — a separate set from `authors`,
+    /// which streak settlement keeps using unconditionally.
+    pub answerers: HashSet<UserId>,
 }
 
 /// §5.3's first step (`docs/design/data-model.md` §4 #4a): publish each locked question's non-empty
@@ -509,6 +539,9 @@ pub async fn auto_publish_drafts(repo: &Repo, nl: &Newsletter) -> SweepReport {
         for answer in &answers {
             if answer.status == ResponseStatus::Published {
                 report.authors.insert(answer.user_id.clone());
+                if answer.is_non_empty() {
+                    report.answerers.insert(answer.user_id.clone());
+                }
             }
         }
         for draft in answers
@@ -516,16 +549,19 @@ pub async fn auto_publish_drafts(repo: &Repo, nl: &Newsletter) -> SweepReport {
             .filter(|a| a.status == ResponseStatus::Draft && a.is_non_empty())
         {
             match auto_publish_one(repo, nl, draft).await {
-                Ok(Some(AutoPublishOutcome::Published { .. })) => {
+                Ok(Some(AutoPublishOutcome::Published)) => {
                     report.published += 1;
                     report.authors.insert(draft.user_id.clone());
+                    report.answerers.insert(draft.user_id.clone());
                 }
                 // A concurrent pass published it after this one listed it, so
                 // the author did answer: leaving them out would break their
                 // streak, and `streak_cycle` would keep the other pass from
-                // correcting it.
+                // correcting it. The row we read here (and filtered on above)
+                // was non-empty, so it counts as an answer too.
                 Ok(Some(AutoPublishOutcome::AlreadyPublished)) => {
                     report.authors.insert(draft.user_id.clone());
+                    report.answerers.insert(draft.user_id.clone());
                 }
                 Ok(None) => {}
                 Err(e) => {
@@ -557,12 +593,42 @@ async fn auto_publish_one(
         .map(Some)
 }
 
+/// §5.3 — bump `editions_answered` once for each of the sweep's
+/// [`SweepReport::answerers`] (`docs/design/data-model.md` §4 #4a), after the
+/// draft sweep and before streak settlement and the cycle's publish. Members
+/// bump concurrently, up to `STREAK_SETTLE_CONCURRENCY` at a time.
+///
+/// Returns the number of bumps that failed for a reason other than "already
+/// counted" (`RepoError::is_lost_race`); the caller folds that into
+/// [`SweepReport::failed`] so a failed bump keeps the cycle open for the next
+/// tick to retry, same as a failed draft publish. Idempotent via the
+/// `last_answered_cycle` marker, so a retry never double-counts.
+async fn bump_answerers(repo: &Repo, nl: &Newsletter, answerers: &HashSet<UserId>) -> u32 {
+    let bumps = answerers.iter().map(|user_id| async move {
+        match member_stats::bump_editions_answered(repo, &nl.group_id, user_id, &nl.cycle_id)
+            .await
+        {
+            Ok(()) => 0,
+            Err(e) if e.is_lost_race() => 0,
+            Err(e) => {
+                tracing::error!(error = ?e, group_id = %nl.group_id, cycle_id = %nl.cycle_id, user_id = %user_id, "failed to bump editions_answered");
+                1
+            }
+        }
+    });
+    futures::stream::iter(bumps)
+        .buffer_unordered(STREAK_SETTLE_CONCURRENCY)
+        .fold(0u32, |total, failed| async move { total + failed })
+        .await
+}
+
 /// §5.3 — settle every current member's streak for this edition, after the
 /// auto-publish sweep has decided to proceed and before the status flips to
 /// `published` (`docs/design/data-model.md` §4 call-out under §2.17;
 /// `docs/design/lifecycle.md` §5.3). Skipped entirely for an empty edition
 /// (`lifecycle.md` §9: no locked questions) — it neither extends nor breaks a
-/// streak. `authors` is [`SweepReport::authors`]: every user with at least
+/// streak. Promotion always adds the standing question (§14), so an edition
+/// holding only that question still settles streaks like any other. `authors` is [`SweepReport::authors`]: every user with at least
 /// one published answer to a locked question, after the sweep.
 ///
 /// Members settle concurrently, up to `STREAK_SETTLE_CONCURRENCY` at a time.
@@ -650,7 +716,7 @@ fn emit_auto_publish_abandoned(count: u32) {
     let env = std::env::var("ENV").unwrap_or_default();
     let line = serde_json::json!({
         "_aws": {
-            "Timestamp": Utc::now().timestamp_millis(),
+            "Timestamp": Timestamp::now().as_unix_millis(),
             "CloudWatchMetrics": [{
                 "Namespace": format!("OpenNewsletter/{env}"),
                 "Dimensions": [[]],

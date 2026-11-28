@@ -58,6 +58,12 @@ pub const MAX_RESPONSE_WINDOW_DAYS: u32 = 28;
 /// its own period.
 pub const MAX_WEEKLY_RESPONSE_WINDOW_DAYS: u32 = 7;
 
+/// Prompt for the standing question every cycle carries in addition to its
+/// promoted candidates (`docs/design/lifecycle.md` §14). The text lives in
+/// `shared/standing-question.txt`, which the frontend's demo data reads too.
+pub const STANDING_QUESTION_PROMPT: &str =
+    include_str!("../../../../shared/standing-question.txt").trim_ascii();
+
 pub const MAX_PROMPT_CHARS: usize = 500;
 pub const MIN_PROMPT_CHARS: usize = 5;
 pub const MAX_RESPONSE_BODY_CHARS: usize = 20_000;
@@ -104,7 +110,6 @@ pub const MAX_DECODED_IMAGE_BYTES: u64 = 256 * 1024 * 1024;
 pub const MAX_GIF_FRAMES: usize = 300;
 pub const MAX_GIF_TOTAL_PIXELS: u64 = 100_000_000;
 pub const MAX_DISPLAY_NAME_CHARS: usize = 40;
-pub const MAX_IMAGE_CAPTION_CHARS: usize = 140;
 
 pub const MAX_POLL_OPTIONS: usize = 6;
 pub const MIN_POLL_OPTIONS: usize = 2;
@@ -132,7 +137,7 @@ pub const VOTE_COUNT_PAD_WIDTH: usize = 6;
 pub const DEFAULT_LIST_LIMIT: u32 = 20;
 /// General upper bound on `?limit=` per `docs/design/api.md` §1.
 pub const MAX_LIST_LIMIT: u32 = 100;
-/// `GET /groups/{groupId}/newsletters` computes `myDraftCount`/`myPublishedCount`
+/// `GET /groups/{groupId}/newsletters` computes `myDraftCount`/`myPublishedCount`/`myAnsweredCount`
 /// with one extra query per cycle returned, so its page size is capped tighter
 /// than the general list limit (`docs/design/api.md` §5.1).
 pub const MAX_NEWSLETTER_LIST_LIMIT: u32 = 24;
@@ -249,6 +254,13 @@ pub fn default_group_settings() -> serde_json::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn standing_question_prompt_is_a_valid_trimmed_prompt() {
+        let len = STANDING_QUESTION_PROMPT.chars().count();
+        assert!((MIN_PROMPT_CHARS..=MAX_PROMPT_CHARS).contains(&len));
+        assert_eq!(STANDING_QUESTION_PROMPT, STANDING_QUESTION_PROMPT.trim());
+    }
 
     #[test]
     fn default_group_settings_has_the_keys_get_config_contracts_on() {

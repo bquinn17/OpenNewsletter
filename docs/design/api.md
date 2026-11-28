@@ -12,7 +12,7 @@ This is the full list of every HTTP endpoint OpenNewsletter exposes: handler Lam
 - Path tenancy: Routes that operate inside a group are prefixed `/groups/{groupId}/...`. The handler verifies caller membership before doing anything (per [`data-model.md` §6](data-model.md#6-tenant-isolation-rule)).
 - Correlation: Clients SHOULD send `x-correlation-id: {ulid}`. If absent the API generates one. It is echoed in responses and logged.
 - Pagination: List endpoints accept `?cursor={opaque}&limit={1..100}`. Responses include `nextCursor` (null when exhausted). Cursor is base64url(JSON) encoding DynamoDB's `LastEvaluatedKey`. A cursor that decodes but doesn't address a row in the listing's own partition and key range (e.g. one taken from another answer's comment list) is a 422 on `cursor`, the same as a malformed one (`persistence::cursor::decode_scoped`).
-- Timestamps: All ISO-8601 UTC.
+- Timestamps: RFC 3339 (ISO 8601) in UTC, always `YYYY-MM-DDTHH:MM:SS.sssZ`, the form JavaScript's `Date.prototype.toISOString()` writes ([`data-model.md` §1](data-model.md#1-table-shape-recap)).
 - IDs: All UUIDv7 strings except `cycleId` (`yyyymm`, or `yyyymmdd` on a weekly deployment; opaque to clients, [`lifecycle.md` §13](lifecycle.md#13-cycle-cadence)) and `inviteCode` (16-char Crockford base32).
 
 ### 1.1 Error format
@@ -172,9 +172,9 @@ Validation: `responseWindowDays` between 1 and the cadence's maximum: 28 when mo
 
 **Lambda**: `lambda-groups`. **Role**: member.
 
-Response 200: `LeaderboardResponse` in `shared/openapi.yaml`. It carries raw numbers only. The client joins them with the member list from §4.2 for names and avatars, then builds and orders the boards ([`frontend.md` §7.9](frontend.md#79-leaderboardpage-ggleaderboard)), so a new board that uses an existing stat is a frontend-only change.
+Response 200: `LeaderboardResponse` in `shared/openapi.yaml`. It carries raw numbers only. The client joins them with the member list from §4.2 for names and avatars, then builds and orders the boards ([`frontend.md` §7.9](frontend.md#79-leaderboard-tab-tableaderboard)), so a new board that uses an existing stat is a frontend-only change.
 - **`members`**: one `MemberStatsResponse` per current member (AP3), from the group's `MemberStats` rows (AP23, [`data-model.md` §2.17](data-model.md#217-memberstats)). A member with no row gets zeros, and every value is clamped at 0. Members who have left aren't returned, although their rows are kept.
-- **`topAnswers`**: current members' answers whose reaction count is one of the top `LEADERBOARD_TOP_ANSWER_RANKS` (3) distinct counts above 0, most reactions first. Ties are all included, the same rule as the member boards ([`frontend.md` §7.9](frontend.md#79-leaderboardpage-ggleaderboard)), so there can be more than 3. The handler reads AP24 a page at a time (`LEADERBOARD_TOP_ANSWERS_PAGE`), skips answers by departed members, and stops at the first row past the third rank or at a count of 0. It then batch-gets the locked questions for `questionPrompt`, once per question. An answer whose locked question is missing is dropped. A safety cap of `LEADERBOARD_TOP_ANSWERS_MAX` (50) rows covers a group where many answers tie: a tie group that would overflow it is dropped with every rank below it, and only the first rank is ever cut. All three constants are in `shared::config`.
+- **`topAnswers`**: current members' answers whose reaction count is one of the top `LEADERBOARD_TOP_ANSWER_RANKS` (3) distinct counts above 0, most reactions first. Ties are all included, the same rule as the member boards ([`frontend.md` §7.9](frontend.md#79-leaderboard-tab-tableaderboard)), so there can be more than 3. The handler reads AP24 a page at a time (`LEADERBOARD_TOP_ANSWERS_PAGE`), skips answers by departed members, and stops at the first row past the third rank or at a count of 0. It then batch-gets the locked questions for `questionPrompt`, once per question. An answer whose locked question is missing is dropped. A safety cap of `LEADERBOARD_TOP_ANSWERS_MAX` (50) rows covers a group where many answers tie: a tie group that would overflow it is dropped with every rank below it, and only the first rank is ever cut. All three constants are in `shared::config`.
 
 ---
 
@@ -190,7 +190,9 @@ Returns past + current + upcoming newsletters for the group, newest first. Uses 
 
 Response 200: `NewsletterListResponse` in `shared/openapi.yaml`.
 
-Implementation note: `myDraftCount`/`myPublishedCount` are computed via AP15 (one Query per cycle returned). Cap `limit` at 24 to keep this bounded.
+`myAnsweredCount` counts the caller's non-empty answers in the cycle, draft or published, using the same content check as the close-time sweep ([`data-model.md` §4](data-model.md#4-transactional-invariants) #4a). Home shows it for an open cycle.
+
+Implementation note: `myDraftCount`/`myPublishedCount`/`myAnsweredCount` are computed via AP15 (one Query per cycle returned). Cap `limit` at 24 to keep this bounded.
 
 The API does NOT return month-name or year labels. Clients derive display strings (e.g. `"June"` / `"2026"`) from `responseOpenAt` using the group's `timezone`. The published timestamp (`publishedAt`) and `responseOpenAt` together let the UI compute every label it needs.
 
@@ -202,7 +204,7 @@ Returns the full edition. Behavior depends on status:
 
 - `voting` → `{ status: "voting", candidates: [...] }` — see §6 candidate question shape (admin-only fields stripped).
 - `open` → questions list + the caller's own drafts (only). Other users' answers omitted.
-- `published` → questions list with all published answers, comments, and reactions hydrated; poll questions include vote tallies.
+- `published` → questions list with all published answers, comments, and reactions hydrated; poll questions include vote tallies and, unless the poll is anonymous, who picked each option ([`engagement.md` §3.5](engagement.md#35-anonymity)).
 - `archived` → 410 Gone with link header to archive blob (per [`archival.md` §4](archival.md#4-read-path)).
 
 **Read plan for `published`.** The handler reads in a fixed number of concurrent waves rather than per answer, so latency doesn't grow with group size. (An earlier version made about six sequential DynamoDB calls per answer; a 50-member group with image-heavy answers would have exceeded the 10 s Lambda timeout.) The waves are:
@@ -213,11 +215,11 @@ Returns the full edition. Behavior depends on status:
 
 The output is unchanged: question, answer, image and comment order, the skip rules for images that aren't `ready`, `[deleted]` placeholders and poll tallies are all as before.
 
-Response 200 (published): `NewsletterDetailResponse` in `shared/openapi.yaml` (the `published`-status branch), nesting `PublishedQuestionResponse` → `PublishedAnswerResponse` → `CommentResponse`/`ReactionGroupResponse` for text questions, or `PublishedPollOptionResponse` + `myVoteOptionId` for polls. Poll questions carry no top-level comments — comments are always attached to a specific text answer (§8); poll widgets are comment-free in v1.
+Response 200 (published): `NewsletterDetailResponse` in `shared/openapi.yaml` (the `published`-status branch), nesting `PublishedQuestionResponse` → `PublishedAnswerResponse` → `CommentResponse`/`ReactionGroupResponse` for text questions, or `PublishedPollOptionResponse` + `anonymousVotes` + `myVoteOptionId` for polls. Each option's `voters` lists who picked it, as `{userId, displayName}` sorted by name (case-insensitive, then `userId`). It's empty for every option when `anonymousVotes=true`. The names come from the same profile batch as answer authors (wave 4), and a voter who has left the group is still listed. Poll questions carry no top-level comments — comments are always attached to a specific text answer (§8); poll widgets are comment-free in v1.
 
 Image URLs are presigned S3 GET URLs, minted inline by the handler (§9.5); each `displayUrl`/`thumbUrl` is usable as soon as it's returned. See [`media.md` §4](media.md#4-serving-presigned-s3-gets).
 
-**The `open` response shape** is `OpenQuestionResponse` (`shared/openapi.yaml`): each locked question carries `askedBy` redacted per the same anonymity rule as candidates, plus `myResponse` — `null` if the caller has no draft yet, else a `MyResponseSummary`.
+**The `open` response shape** is `OpenQuestionResponse` (`shared/openapi.yaml`): each locked question carries `askedBy` redacted per the same anonymity rule as candidates, `isStanding` (true only for the edition's standing question, which has `askedBy: null` and `isAnonymous: false`; [`lifecycle.md` §14](lifecycle.md#14-the-standing-question)), plus `myResponse` — `null` if the caller has no draft yet, else a `MyResponseSummary`. A poll also carries `anonymousVotes`, so members know before they vote whether their name will be shown; the open view never lists voters.
 
 **Admin candidate delete and cycle resolution** (§6.5): the route carries no `cycleId`, but a `CandidateQuestion` row is stored under its cycle's key. `lambda-questions` resolves this by checking, in order: (1) the group's current `voting` cycle's candidate pool — if found there, it's still deletable; (2) the group's current `open` cycle's locked questions — a match there means the candidate was promoted between when the admin loaded the list and when the delete arrived, so it returns `CANDIDATE_PROMOTED`; (3) the `open` cycle's own (unpromoted, leftover) candidate rows, still deletable; otherwise `NOT_FOUND`. A group has at most one cycle in each of those two statuses at a time, so this fully covers the promotion race without needing a `cycleId` on the route.
 
@@ -235,7 +237,7 @@ Query: `?sort=top|recent&limit=&cursor=`
 
 Response 200: `CandidateListResponse` in `shared/openapi.yaml`.
 
-`askedBy`, when populated, mirrors the member-listing avatar fields (`AskedBy` schema) so the UI can render a small avatar swatch next to the asker. It's populated when `isAnonymous=false`, OR whenever the caller is a group admin (admins always see authorship for moderation). When `isAnonymous=true` and the caller is a non-admin, `askedBy` is `null`. The internal `submittedBy` userId attribute is never returned directly — it's only surfaced through the redacted `askedBy` object.
+`askedBy`, when populated, mirrors the member-listing avatar fields (`AskedBy` schema) so the UI can render a small avatar swatch next to the asker. It's populated only when `isAnonymous=false`. When `isAnonymous=true`, `askedBy` is `null` for every caller: admins don't see who asked, and neither does the submitter, so an anonymous question looks the same to everyone. The internal `submittedBy` userId attribute is never returned directly — it's only surfaced through the redacted `askedBy` object.
 
 `sort=top` orders by `voteCount` DESC, then `submittedAt` ASC (oldest first), then `questionId` ASC — the same tie-break promotion uses ([`lifecycle.md` §5.2](lifecycle.md#52-promote_and_opennl), [`data-model.md` §2.6](data-model.md#26-candidate-question-in-voting-pool)). `sort=recent` uses AP10 with sort by `submittedAt`. Default (when `sort` is omitted) is `top`. Since a group's candidate pool is bounded by its member count (soft-capped, typically ≤50), `lambda-questions` fetches the full pool via AP10 and sorts/pages it in memory rather than using AP11's GSI1 — whose tie order (newest-first on vote-count ties) doesn't match promotion's and would make the UI's "top" list disagree with which candidates actually get promoted.
 
@@ -245,9 +247,11 @@ Response 200: `CandidateListResponse` in `shared/openapi.yaml`.
 
 Body: `CreateCandidateRequest` in `shared/openapi.yaml` (`pollOptions`, a `CreatePollOptionRequest[]`, is required only for `kind: poll`).
 
-Validation: prompt 5–500 chars. Poll: 2–6 options, each label 1–80 chars after trimming, no duplicate labels (compared case-insensitively, [`engagement.md` §3.3](engagement.md#33-validation)). `isAnonymous` is optional and defaults to `false` (the question will be attributed to the submitter); set to `true` to hide authorship from non-admin members. The submitter's `userId` is always recorded server-side regardless of `isAnonymous`. The flag is fixed at creation and cannot be changed later.
+Validation: prompt 5–500 chars. Poll: 2–6 options, each label 1–80 chars after trimming, no duplicate labels (compared case-insensitively, [`engagement.md` §3.3](engagement.md#33-validation)). `isAnonymous` is optional and defaults to `false` (the question will be attributed to the submitter); set to `true` to hide authorship from everyone, admins and the submitter included. The submitter's `userId` is always recorded server-side regardless of `isAnonymous`. The flag is fixed at creation and cannot be changed later.
 
-Response 201: `CandidateItemResponse`, with `askedBy` populated (the submitter is always allowed to see their own attribution, even when `isAnonymous=true`).
+`anonymousVotes` is optional and defaults to `false`: the published edition will show who picked each option. Set it to `true` to show the totals only ([`engagement.md` §3.5](engagement.md#35-anonymity)). It applies to polls only, and `true` on a text question is a `VALIDATION_FAILED`. Like `isAnonymous`, it's fixed at creation. Every response that carries a poll (`CandidateItemResponse`, `OpenQuestionResponse`, `PublishedQuestionResponse`) includes `anonymousVotes`; text questions omit it.
+
+Response 201: `CandidateItemResponse`. `askedBy` is `null` when `isAnonymous=true`, as on every other read.
 
 Errors: `VALIDATION_FAILED`, `CYCLE_NOT_VOTING` (if no eligible "next" cycle exists — e.g., the upcoming cycle has already locked).
 
@@ -285,7 +289,7 @@ The only response route is the save (§7.3). The caller reads their own drafts a
 
 ### 7.2 Images on a draft
 
-`myResponse.imageMediaIds` lists a draft's images by ID only. To show them, the respond page loads each one with `GET /uploads/{imageId}` (§9.3), which returns its presigned URLs and caption. An image that can't be loaded (for example, one that was deleted) is left out rather than blocking the editor ([`frontend.md` §8](frontend.md#8-drafts--detailed-flow)).
+`myResponse.imageMediaIds` lists a draft's images by ID only. To show them, the respond page loads each one with `GET /uploads/{imageId}` (§9.3), which returns its presigned URLs. An image that can't be loaded (for example, one that was deleted) is left out rather than blocking the editor ([`frontend.md` §8](frontend.md#8-drafts--detailed-flow)).
 
 ### 7.3 `PUT /groups/{groupId}/newsletters/{cycleId}/questions/{questionId}/my-response`
 
@@ -293,15 +297,13 @@ The only response route is the save (§7.3). The caller reads their own drafts a
 
 Body: `SaveResponseRequest` in `shared/openapi.yaml` (tagged by `kind`: text carries `body`+`imageMediaIds`, poll carries `pollOptionId`).
 
-Image captions are stored on the `ImageMedia` row itself (set via `PATCH /uploads/{imageId}`, see §9.6) — they are not part of the response save payload. This keeps a caption attached to its image across edits and means an image's caption is the same wherever the image appears.
-
 Behavior:
 - Cycle must be in status `open` (else `CYCLE_NOT_OPEN`). Once the cycle has transitioned to `published`, this endpoint refuses all writes — including poll vote changes — and the SPA hides edit affordances accordingly.
 - "Open" means `status = open` **and** `now < responseCloseAt`. The second clause covers the ≤5-minute gap before the cycle tick flips the status, so a save that lands just past the deadline is refused even though the row still says `open`.
-- If `publish=true`, status moves to `published` and `publishedAt` is set. With `publish=false`, a new response is saved as `draft`.
-- **Publishing is sticky.** Once a response is `published`, later saves with `publish=false` still update its content but leave `status=published` and the original `publishedAt` untouched. Autosaves of an edited published answer must not unpublish it, and this keeps the `editionsAnswered` count from being bumped twice ([`data-model.md` §4](data-model.md#4-transactional-invariants) #4). There is no unpublish in v1.
+- If `publish=true`, status moves to `published` and `publishedAt` is set. With `publish=false`, a new response is saved as `draft`. The SPA always sends `publish=false` and leaves publishing to the close-time sweep ([`frontend.md` §7.3](frontend.md#73-respondpage-ggncrespondq)); `publish=true` stays supported for installed PWAs running an older release.
+- **Publishing is sticky.** Once a response is `published`, later saves with `publish=false` still update its content but leave `status=published` and the original `publishedAt` untouched. Autosaves of an edited published answer must not unpublish it. There is no unpublish in v1.
 - `responseId` is assigned on the first save and stays the same across later saves.
-- Every save is one transaction: the response write, a condition check on the Newsletter row (`status = open AND responseCloseAt > now`), and the `editionsAnswered` bump on the first publish ([`data-model.md` §4](data-model.md#4-transactional-invariants) #4). If the tick wins that race, the save returns 409 `CYCLE_NOT_OPEN`.
+- Every save is one transaction: the response write, a condition check on the Newsletter row (`status = open AND responseCloseAt > now`) ([`data-model.md` §4](data-model.md#4-transactional-invariants) #4). A save never changes `editionsAnswered`, which is counted at close (#4a). If the tick wins that race, the save returns 409 `CYCLE_NOT_OPEN`.
 - The kind in the body must match the question's kind (else `VALIDATION_FAILED`). Image IDs are de-duplicated before the ≤10 check. Failing that check returns `IMAGE_LIMIT_EXCEEDED`. Any image that fails the ownership/`ready`/cycle/purpose rules returns `VALIDATION_FAILED` naming the image. The save does not modify `ImageMedia` rows; the image's question is fixed at `POST /uploads` time (§9.1).
 - **Concurrency: last-write-wins.** Cross-device editing is rare in this app and the autosave debounce (≥1500 ms after the last keystroke) makes interleaved saves unlikely. We skip optimistic-concurrency tokens and conflict-resolution UI in v1; whichever save lands last is the canonical state. Revisit if real-world telemetry shows clobbering.
 - Validation: text body 0–20000 chars, ≤10 image IDs, all referenced ImageMedia must (a) belong to caller, (b) be in `ready` status, (c) reference this `groupId`+`cycleId`, (d) have `purpose: "response"`.
@@ -398,7 +400,7 @@ The frontend then `PUT`s the binary directly to `uploadUrl` with **every** liste
 
 ### 9.0 Addressing an existing upload
 
-An `ImageMedia` row is keyed by `(groupId, cycleId, imageId)` ([`data-model.md` §2.10](data-model.md#210-imagemedia)), so every `/uploads/{imageId}` route (§9.2–§9.4, §9.6) takes **required `groupId` and `cycleId` query parameters**. Without them the lookup would need an unbounded scan of the caller's GSI1 uploads. The caller must be a member of `groupId` (403 otherwise). `GET` and `/complete` are open to any member; `PATCH` and `DELETE` require the caller to own the image (403 otherwise).
+An `ImageMedia` row is keyed by `(groupId, cycleId, imageId)` ([`data-model.md` §2.10](data-model.md#210-imagemedia)), so every `/uploads/{imageId}` route (§9.2–§9.4) takes **required `groupId` and `cycleId` query parameters**. Without them the lookup would need an unbounded scan of the caller's GSI1 uploads. The caller must be a member of `groupId` (403 otherwise). `GET` and `/complete` are open to any member; `PATCH` and `DELETE` require the caller to own the image (403 otherwise).
 
 Every one of these routes that returns a body returns `ImageMediaResponse` (`shared/openapi.yaml`): the row's fields in camelCase, minus the S3 keys, plus absolute `displayUrl`/`thumbUrl` (null until `ready`) and `errorMessage` (`IMAGE_TOO_LARGE` or `IMAGE_DECODE_FAILED` when `failed`). `DELETED` is not a possible value here — `DELETE /uploads/{imageId}` deletes the row instead of soft-marking it (§9.4).
 
@@ -432,16 +434,6 @@ There's no media route to call first: a URL is usable as soon as it's returned.
 - Clients treat the URLs as opaque. The query string changes between windows, so anything that caches the bytes keys on the path, not the full URL.
 
 See [`media.md` §4](media.md#4-serving-presigned-s3-gets) and [`decisions.md`](../decisions.md#presigned-s3-media).
-
-### 9.6 `PATCH /uploads/{imageId}`
-
-**Lambda**: `lambda-media`. **Role**: caller must own the image.
-
-Body: `PatchUploadRequest` in `shared/openapi.yaml` (`caption` ≤140 chars after trimming; `null` or an all-whitespace string clears it).
-
-Updates the `ImageMedia.caption` field. Allowed regardless of whether the image is referenced by a draft or published response — the caption is a property of the image, not of a particular usage.
-
-Response 200: `ImageMediaResponse`.
 
 ### 9.7 Avatar routes
 
@@ -556,7 +548,7 @@ The contract test that keeps the Rust structs and YAML in sync (`ROUTE_TABLE` in
 | `*` comments/reactions GET/POST, reactions PUT/DELETE | member |
 | `PATCH` comment | author only |
 | `DELETE` comment | author OR admin |
-| `POST /uploads*`, `GET /uploads/{id}`, `PATCH /uploads/{id}`, `DELETE /uploads/{id}` | member (owner for PATCH/DELETE) |
+| `POST /uploads*`, `GET /uploads/{id}`, `DELETE /uploads/{id}` | member (owner for DELETE) |
 | `POST /avatars`, `GET /avatars/{id}`, `DELETE /avatars/{id}` | self (owner) |
 | `*` push routes | self |
 | `GET /healthz` | authenticated |

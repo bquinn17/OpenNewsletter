@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { STANDING_QUESTION_PROMPT } from "../standingQuestion";
 
 /**
  * The demo (`docs/design/frontend.md` §17) against a real, non-mock build — the shape of the
@@ -38,7 +39,7 @@ function browserStorage(page: Page): Promise<Record<string, string>> {
 
 async function expectInDemo(page: Page): Promise<void> {
   await expect(page.getByRole("region", { name: "Demo" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: /Hey Quinn/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Trail Crew" })).toBeAttached();
 }
 
 test("a signed-out visitor enters the demo from the home screen", async ({ page }) => {
@@ -76,11 +77,11 @@ test("the demo sends nothing off the site and stores nothing in the browser", as
 
   await page.getByRole("link", { name: "See a demo" }).click();
   await expectInDemo(page);
-  await page.getByRole("link", { name: /you've published/ }).click();
-  await page.getByRole("link", { name: /what's been on your mind lately/i }).click();
+  await page.getByRole("link", { name: /you've answered/ }).click();
+  await page.getByRole("link", { name: STANDING_QUESTION_PROMPT }).click();
   await page.getByPlaceholder("Tell us about it…").fill("A demo answer with a photo");
-  await page.locator('input[type="file"]').setInputFiles(PHOTO);
-  await expect(page.getByPlaceholder("Describe this image")).toBeVisible({
+  await page.getByLabel("Add photos").setInputFiles(PHOTO);
+  await expect(page.getByAltText("Uploaded image")).toBeVisible({
     timeout: UPLOAD_TIMEOUT_MS,
   });
 
@@ -131,10 +132,9 @@ test("an image uploaded to a comment shows the picture that was picked", async (
   const answer = page.locator("article", { hasText: "ridge walk" });
 
   await answer.getByRole("button", { name: "Add a comment…" }).click();
-  await answer.getByRole("button", { name: "Add a photo" }).click();
-  await answer.locator('input[type="file"]').setInputFiles(PHOTO);
+  await answer.getByLabel("Add a photo", { exact: true }).setInputFiles(PHOTO);
   await expect(answer.getByText(/Uploading \d+%/)).toBeVisible();
-  await expect(answer.getByPlaceholder("Describe this image")).toBeVisible({
+  await expect(answer.getByAltText("Uploaded image")).toBeVisible({
     timeout: UPLOAD_TIMEOUT_MS,
   });
   await answer.getByRole("button", { name: "Post" }).click();
@@ -144,7 +144,18 @@ test("an image uploaded to a comment shows the picture that was picked", async (
   expect(await renderedWidth(posted)).toBe(3);
 });
 
-test("the published edition links to a populated group leaderboard", async ({ page }) => {
+test("a GIF in a published answer renders from the mock GIPHY", async ({ page }) => {
+  await page.goto("/demo");
+  await page
+    .getByRole("link", { name: /questions · published/ })
+    .first()
+    .click();
+  const answer = page.locator("article", { hasText: "Planning next year's trip" });
+
+  await expect(answer.getByRole("img", { name: "party" })).toBeVisible();
+});
+
+test("the published edition links to Home's populated Leaderboard tab", async ({ page }) => {
   await page.goto("/demo");
   await page
     .getByRole("link", { name: /questions · published/ })
@@ -153,8 +164,28 @@ test("the published edition links to a populated group leaderboard", async ({ pa
 
   await page.getByRole("link", { name: "Group leaderboard" }).click();
 
-  await expect(page).toHaveURL(/\/leaderboard$/);
+  await expect(page).toHaveURL(/\/demo\?tab=leaderboard$/);
+  await expect(page.getByRole("tab", { name: "Leaderboard" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   await expect(page.getByText("Most-reacted answer")).toBeVisible();
+});
+
+test("the old leaderboard URL opens the Leaderboard tab for that group", async ({ page }) => {
+  await page.goto("/demo/g/g_trail/leaderboard");
+
+  await expect(page).toHaveURL(/\/demo\?tab=leaderboard$/);
+  await expect(page.getByText("Most-reacted answer")).toBeVisible();
+});
+
+test("the Members tab lists the group", async ({ page }) => {
+  await page.goto("/demo");
+  await page.getByRole("tab", { name: "Members" }).click();
+
+  await expect(page).toHaveURL(/\?tab=members$/);
+  await expect(page.getByText(/^\d+ members$/)).toBeVisible();
+  await expect(page.getByText("(you)")).toBeVisible();
 });
 
 test("exiting the demo returns to the real, signed-out home", async ({ page }) => {

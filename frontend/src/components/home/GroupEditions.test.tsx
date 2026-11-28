@@ -29,6 +29,7 @@ function cycle(
     questionCount: 4,
     myDraftCount: 0,
     myPublishedCount: 1,
+    myAnsweredCount: 1,
   };
 }
 
@@ -201,7 +202,7 @@ describe("GroupEditions", () => {
         timezone="UTC"
         frequency="monthly"
         gradient="grape-sky"
-        items={[{ ...cycle("202609", "open", "09"), questionCount: 4, myPublishedCount: 1 }]}
+        items={[{ ...cycle("202609", "open", "09"), questionCount: 4, myAnsweredCount: 1 }]}
       />,
     );
 
@@ -218,7 +219,7 @@ describe("GroupEditions", () => {
         timezone="UTC"
         frequency="monthly"
         gradient="grape-sky"
-        items={[{ ...cycle("202609", "open", "09"), questionCount: 4, myPublishedCount: 4 }]}
+        items={[{ ...cycle("202609", "open", "09"), questionCount: 4, myAnsweredCount: 4 }]}
       />,
     );
 

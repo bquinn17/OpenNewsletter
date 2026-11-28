@@ -8,13 +8,13 @@
 //! against these types — any new route's DTOs belong here, with an entry added to
 //! that test's mapping table in the same PR.
 
+use crate::Timestamp;
 use crate::{
     AvatarId, AvatarMedia, CommentId, CycleId, CycleSettings, Group, GroupId, ImageId, ImageMedia,
     ImageMimeType, ImagePurpose, Invite, InviteStatus, MediaStatus, MemberStats, NewsletterStatus,
     NotificationSettings, PollOptionId, QuestionId, QuestionKind, Response, ResponseId,
     ResponseStatus, Role, SubscriptionId, User, UserId,
 };
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -76,7 +76,7 @@ pub struct UserResponse {
     pub avatar_color: String,
     pub avatar_media_id: Option<AvatarId>,
     pub avatar_url: Option<String>,
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
 }
 
 impl UserResponse {
@@ -130,7 +130,7 @@ pub struct CreateInviteRequest {
 pub struct CreateInviteResponse {
     pub code: String,
     pub group_id: GroupId,
-    pub expires_at: DateTime<Utc>,
+    pub expires_at: Timestamp,
     pub role_on_redeem: Role,
     pub bound_email: Option<String>,
 }
@@ -144,10 +144,10 @@ pub struct InviteSummary {
     pub status: InviteStatus,
     pub role_on_redeem: Role,
     pub created_by: UserId,
-    pub created_at: DateTime<Utc>,
-    pub expires_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub expires_at: Timestamp,
     pub consumed_by: Option<UserId>,
-    pub consumed_at: Option<DateTime<Utc>>,
+    pub consumed_at: Option<Timestamp>,
     pub bound_email: Option<String>,
 }
 
@@ -203,7 +203,7 @@ pub struct MemberResponse {
     pub role: Role,
     pub avatar_color: String,
     pub avatar_url: Option<String>,
-    pub joined_at: DateTime<Utc>,
+    pub joined_at: Timestamp,
     pub editions_answered: u32,
 }
 
@@ -259,7 +259,7 @@ pub struct GroupResponse {
     pub notification_settings: NotificationSettingsResponse,
     pub member_count: u32,
     pub member_soft_cap: u32,
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
     pub members: Vec<MemberResponse>,
 }
 
@@ -388,8 +388,8 @@ pub struct LeaderboardResponse {
 
 // ===== `docs/design/api.md` §5/§6 — Newsletter and candidate-question routes =====
 
-/// "Who asked this" for a candidate or locked question (§6.1), redacted to `None`
-/// when `isAnonymous=true` and the caller is neither the submitter nor a group admin.
+/// "Who asked this" for a candidate or locked question (§6.1), `None` whenever
+/// `isAnonymous=true`, for every caller (admins and the submitter included).
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AskedBy {
@@ -417,9 +417,12 @@ pub struct CandidateItemResponse {
     pub poll_options: Option<Vec<PollOptionResponse>>,
     pub asked_by: Option<AskedBy>,
     pub is_anonymous: bool,
+    /// Present exactly when `kind=poll` (`docs/design/engagement.md` §3.5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anonymous_votes: Option<bool>,
     pub vote_count: u32,
     pub voted_by_me: bool,
-    pub submitted_at: DateTime<Utc>,
+    pub submitted_at: Timestamp,
 }
 
 /// `GET /groups/{groupId}/candidate-questions` response (§6.1).
@@ -451,6 +454,11 @@ pub struct CreateCandidateRequest {
     /// Defaults to `false` — attributed to the submitter (§6.2).
     #[serde(default)]
     pub is_anonymous: bool,
+    /// Polls only; `true` on a text question is a 400. Defaults to `false`:
+    /// the published edition shows who picked each option
+    /// (`docs/design/engagement.md` §3.5).
+    #[serde(default)]
+    pub anonymous_votes: bool,
 }
 
 /// `POST`/`DELETE .../votes` response (§6.3, §6.4) — both return this same shape.
@@ -469,12 +477,15 @@ pub struct CandidateVoteResponse {
 pub struct NewsletterSummary {
     pub cycle_id: CycleId,
     pub status: NewsletterStatus,
-    pub response_open_at: DateTime<Utc>,
-    pub response_close_at: DateTime<Utc>,
-    pub published_at: Option<DateTime<Utc>>,
+    pub response_open_at: Timestamp,
+    pub response_close_at: Timestamp,
+    pub published_at: Option<Timestamp>,
     pub question_count: u32,
     pub my_draft_count: u32,
     pub my_published_count: u32,
+    /// The caller's non-empty answers in this cycle, whatever their status
+    /// (`Response::is_non_empty`). Every one of them publishes at close.
+    pub my_answered_count: u32,
 }
 
 /// `GET /groups/{groupId}/newsletters` response (§5.1).
@@ -497,8 +508,8 @@ pub struct MyResponseSummary {
     pub image_media_ids: Vec<ImageId>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub poll_option_id: Option<PollOptionId>,
-    pub updated_at: DateTime<Utc>,
-    pub published_at: Option<DateTime<Utc>>,
+    pub updated_at: Timestamp,
+    pub published_at: Option<Timestamp>,
 }
 
 /// One locked question in the `open`-cycle detail view (§5.2).
@@ -511,8 +522,14 @@ pub struct OpenQuestionResponse {
     pub display_order: u32,
     pub asked_by: Option<AskedBy>,
     pub is_anonymous: bool,
+    /// True only for the standing question every cycle carries
+    /// (`docs/design/lifecycle.md` §14).
+    pub is_standing: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub poll_options: Option<Vec<PollOptionResponse>>,
+    /// Present exactly when `kind=poll` (`docs/design/engagement.md` §3.5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anonymous_votes: Option<bool>,
     pub my_response: Option<MyResponseSummary>,
 }
 
@@ -547,7 +564,7 @@ pub struct PublishedAnswerResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body: Option<String>,
     pub images: Vec<PublishedImageResponse>,
-    pub published_at: DateTime<Utc>,
+    pub published_at: Timestamp,
     pub comments: Vec<CommentResponse>,
     pub reaction_groups: Vec<ReactionGroupResponse>,
 }
@@ -558,6 +575,17 @@ pub struct PublishedPollOptionResponse {
     pub option_id: PollOptionId,
     pub label: String,
     pub vote_count: u32,
+    /// Who picked this option. Always empty when the poll has
+    /// `anonymousVotes=true` (`docs/design/engagement.md` §3.5).
+    pub voters: Vec<PollVoter>,
+}
+
+/// One member who picked a poll option in a published edition.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PollVoter {
+    pub user_id: UserId,
+    pub display_name: String,
 }
 
 /// One locked question in the `published`-cycle detail view (§5.2). Exactly one
@@ -571,10 +599,16 @@ pub struct PublishedQuestionResponse {
     pub display_order: u32,
     pub asked_by: Option<AskedBy>,
     pub is_anonymous: bool,
+    /// True only for the standing question every cycle carries
+    /// (`docs/design/lifecycle.md` §14).
+    pub is_standing: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub answers: Option<Vec<PublishedAnswerResponse>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub options: Option<Vec<PublishedPollOptionResponse>>,
+    /// Present exactly when `kind=poll` (`docs/design/engagement.md` §3.5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anonymous_votes: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub my_vote_option_id: Option<PollOptionId>,
 }
@@ -592,15 +626,15 @@ pub enum NewsletterDetailResponse {
     #[serde(rename_all = "camelCase")]
     Open {
         cycle_id: CycleId,
-        response_open_at: DateTime<Utc>,
-        response_close_at: DateTime<Utc>,
+        response_open_at: Timestamp,
+        response_close_at: Timestamp,
         questions: Vec<OpenQuestionResponse>,
     },
     #[serde(rename_all = "camelCase")]
     Published {
         cycle_id: CycleId,
-        response_close_at: DateTime<Utc>,
-        published_at: DateTime<Utc>,
+        response_close_at: Timestamp,
+        published_at: Timestamp,
         questions: Vec<PublishedQuestionResponse>,
     },
 }
@@ -623,8 +657,8 @@ pub struct ResponseDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub poll_option_id: Option<PollOptionId>,
     pub image_media_ids: Vec<ImageId>,
-    pub updated_at: DateTime<Utc>,
-    pub published_at: Option<DateTime<Utc>>,
+    pub updated_at: Timestamp,
+    pub published_at: Option<Timestamp>,
 }
 
 impl From<Response> for ResponseDto {
@@ -646,9 +680,7 @@ impl From<Response> for ResponseDto {
     }
 }
 
-/// `PUT .../my-response` request body (§7.3), tagged by `kind`. Image captions
-/// are set separately via `PATCH /uploads/{imageId}` (§9.6) — not part of this
-/// payload.
+/// `PUT .../my-response` request body (§7.3), tagged by `kind`.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 pub enum SaveResponseRequest {
@@ -677,7 +709,6 @@ pub struct CommentImageResponse {
     pub thumb_url: String,
     pub width: u32,
     pub height: u32,
-    pub caption: Option<String>,
 }
 
 /// One comment (§8, `docs/design/engagement.md` §1.1). Used both on the dedicated
@@ -693,9 +724,9 @@ pub struct CommentResponse {
     pub display_name: String,
     pub body: String,
     pub image: Option<CommentImageResponse>,
-    pub created_at: DateTime<Utc>,
-    pub edited_at: Option<DateTime<Utc>>,
-    pub deleted_at: Option<DateTime<Utc>>,
+    pub created_at: Timestamp,
+    pub edited_at: Option<Timestamp>,
+    pub deleted_at: Option<Timestamp>,
 }
 
 /// `GET .../comments` response (§8.1). AP18.
@@ -780,8 +811,8 @@ pub struct CreateUploadResponse {
     pub expires_in_seconds: u64,
 }
 
-/// `GET /uploads/{imageId}`, `PATCH /uploads/{imageId}`, and
-/// `POST /uploads/{imageId}/complete` response (§9.2, §9.3, §9.6).
+/// `GET /uploads/{imageId}` and `POST /uploads/{imageId}/complete` response
+/// (§9.2, §9.3).
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImageMediaResponse {
@@ -796,7 +827,6 @@ pub struct ImageMediaResponse {
     pub bytes: u64,
     pub width: Option<u32>,
     pub height: Option<u32>,
-    pub caption: Option<String>,
     /// Presigned S3 GET URL, valid for up to 1 hour (`docs/design/media.md`
     /// §4.2); `null` until `status=ready`.
     pub display_url: Option<String>,
@@ -804,8 +834,8 @@ pub struct ImageMediaResponse {
     /// §4.2); `null` until `status=ready`.
     pub thumb_url: Option<String>,
     pub error_message: Option<String>,
-    pub uploaded_at: DateTime<Utc>,
-    pub processed_at: Option<DateTime<Utc>>,
+    pub uploaded_at: Timestamp,
+    pub processed_at: Option<Timestamp>,
 }
 
 impl ImageMediaResponse {
@@ -822,7 +852,6 @@ impl ImageMediaResponse {
             bytes: image.bytes,
             width: image.width,
             height: image.height,
-            caption: image.caption,
             display_url,
             thumb_url,
             error_message: image.error_message,
@@ -830,15 +859,6 @@ impl ImageMediaResponse {
             processed_at: image.processed_at,
         }
     }
-}
-
-/// `PATCH /uploads/{imageId}` request body (§9.6). `caption` is a required
-/// key (per the YAML schema) whose value is either a string or `null` —
-/// there is no "absent" state to distinguish, unlike `PatchMeRequest`.
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PatchUploadRequest {
-    pub caption: Option<String>,
 }
 
 /// `POST /avatars` request body (§9.7). `mimeType` is a bare `String` for the
@@ -874,8 +894,8 @@ pub struct AvatarMediaResponse {
     /// §4.2); `null` until `status=ready`.
     pub avatar_url: Option<String>,
     pub error_message: Option<String>,
-    pub uploaded_at: DateTime<Utc>,
-    pub processed_at: Option<DateTime<Utc>>,
+    pub uploaded_at: Timestamp,
+    pub processed_at: Option<Timestamp>,
 }
 
 impl AvatarMediaResponse {
@@ -937,8 +957,8 @@ pub struct PushSubscriptionResponse {
     pub subscription_id: SubscriptionId,
     pub endpoint: String,
     pub user_agent: String,
-    pub created_at: DateTime<Utc>,
-    pub last_success_at: Option<DateTime<Utc>>,
+    pub created_at: Timestamp,
+    pub last_success_at: Option<Timestamp>,
     pub failure_count: u32,
 }
 
@@ -1158,8 +1178,8 @@ mod tests {
 
         let published = NewsletterDetailResponse::Published {
             cycle_id: CycleId::new("202606"),
-            response_close_at: Utc::now(),
-            published_at: Utc::now(),
+            response_close_at: crate::Timestamp::now(),
+            published_at: crate::Timestamp::now(),
             questions: Vec::new(),
         };
         let value = serde_json::to_value(&published).unwrap();
@@ -1207,6 +1227,7 @@ mod tests {
         let json = serde_json::json!({ "kind": "text", "prompt": "What's your favorite hike?" });
         let parsed: CreateCandidateRequest = serde_json::from_value(json).unwrap();
         assert!(!parsed.is_anonymous);
+        assert!(!parsed.anonymous_votes);
         assert_eq!(parsed.poll_options, None);
     }
 }

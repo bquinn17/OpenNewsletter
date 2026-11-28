@@ -98,7 +98,7 @@ paths:
                 avatarColor: "teal"
                 avatarMediaId: null
                 avatarUrl: null
-                createdAt: "2026-01-15T18:04:00Z"
+                createdAt: "2026-01-15T18:04:00.000Z"
         "401":
           $ref: "#/components/responses/Unauthenticated"
     patch:
@@ -129,7 +129,7 @@ paths:
                 avatarColor: "teal"
                 avatarMediaId: null
                 avatarUrl: null
-                createdAt: "2026-01-15T18:04:00Z"
+                createdAt: "2026-01-15T18:04:00.000Z"
         "422":
           $ref: "#/components/responses/ValidationFailed"
         "401":
@@ -161,7 +161,7 @@ paths:
               example:
                 code: "ABCD-EFGH-JKMN-PQRS"
                 groupId: "018f2b6b-6c1b-7c3a-9d4e-2b3c4d5e6f7a"
-                expiresAt: "2026-02-01T00:00:00Z"
+                expiresAt: "2026-02-01T00:00:00.000Z"
                 roleOnRedeem: "admin"
                 boundEmail: "quinn@example.com"
         "403":
@@ -190,8 +190,8 @@ paths:
                     status: "pending"
                     roleOnRedeem: "member"
                     createdBy: "018f2b6b-6c1b-7c3a-9d4e-1a2b3c4d5e6f"
-                    createdAt: "2026-01-25T00:00:00Z"
-                    expiresAt: "2026-02-01T00:00:00Z"
+                    createdAt: "2026-01-25T00:00:00.000Z"
+                    expiresAt: "2026-02-01T00:00:00.000Z"
                     consumedBy: null
                     consumedAt: null
                     boundEmail: null
@@ -296,14 +296,14 @@ paths:
                   onCycleOpen: true
                 memberCount: 1
                 memberSoftCap: 50
-                createdAt: "2026-01-01T00:00:00Z"
+                createdAt: "2026-01-01T00:00:00.000Z"
                 members:
                   - userId: "018f2b6b-6c1b-7c3a-9d4e-1a2b3c4d5e6f"
                     displayName: "Quinn"
                     role: "admin"
                     avatarColor: "teal"
                     avatarUrl: null
-                    joinedAt: "2026-01-01T00:00:00Z"
+                    joinedAt: "2026-01-01T00:00:00.000Z"
                     editionsAnswered: 0
         "403":
           $ref: "#/components/responses/Forbidden"
@@ -353,14 +353,14 @@ paths:
                   onCycleOpen: true
                 memberCount: 1
                 memberSoftCap: 50
-                createdAt: "2026-01-01T00:00:00Z"
+                createdAt: "2026-01-01T00:00:00.000Z"
                 members:
                   - userId: "018f2b6b-6c1b-7c3a-9d4e-1a2b3c4d5e6f"
                     displayName: "Quinn"
                     role: "admin"
                     avatarColor: "teal"
                     avatarUrl: null
-                    joinedAt: "2026-01-01T00:00:00Z"
+                    joinedAt: "2026-01-01T00:00:00.000Z"
                     editionsAnswered: 0
         "403":
           $ref: "#/components/responses/Forbidden"
@@ -427,7 +427,7 @@ paths:
                 role: "admin"
                 avatarColor: "teal"
                 avatarUrl: null
-                joinedAt: "2026-01-01T00:00:00Z"
+                joinedAt: "2026-01-01T00:00:00.000Z"
                 editionsAnswered: 0
         "403":
           $ref: "#/components/responses/Forbidden"
@@ -495,12 +495,13 @@ paths:
                 items:
                   - cycleId: "202606"
                     status: "open"
-                    responseOpenAt: "2026-06-01T00:00:00Z"
-                    responseCloseAt: "2026-06-05T00:00:00Z"
+                    responseOpenAt: "2026-06-01T00:00:00.000Z"
+                    responseCloseAt: "2026-06-05T00:00:00.000Z"
                     publishedAt: null
                     questionCount: 5
                     myDraftCount: 2
                     myPublishedCount: 0
+                    myAnsweredCount: 2
                 nextCursor: null
         "403":
           $ref: "#/components/responses/Forbidden"
@@ -526,8 +527,8 @@ paths:
               example:
                 cycleId: "202606"
                 status: "published"
-                responseCloseAt: "2026-06-05T00:00:00Z"
-                publishedAt: "2026-06-05T00:00:01Z"
+                responseCloseAt: "2026-06-05T00:00:00.000Z"
+                publishedAt: "2026-06-05T00:00:01.000Z"
                 questions:
                   - questionId: "018f2b6b-6c1b-7c3a-9d4e-3c4d5e6f7a8b"
                     kind: "text"
@@ -539,13 +540,14 @@ paths:
                       avatarColor: "teal"
                       avatarUrl: null
                     isAnonymous: false
+                    isStanding: false
                     answers:
                       - responseId: "018f2b6b-6c1b-7c3a-9d4e-4d5e6f7a8b9c"
                         userId: "018f2b6b-6c1b-7c3a-9d4e-1a2b3c4d5e6f"
                         displayName: "Quinn"
                         body: "Lake 22, hands down."
                         images: []
-                        publishedAt: "2026-06-03T12:00:00Z"
+                        publishedAt: "2026-06-03T12:00:00.000Z"
                         comments: []
                         reactionGroups:
                           - emoji: "🔥"
@@ -557,13 +559,23 @@ paths:
                     displayOrder: 1
                     askedBy: null
                     isAnonymous: true
+                    isStanding: false
                     options:
                       - optionId: "018f2b6b-6c1b-7c3a-9d4e-6f7a8b9c0d1e"
                         label: "Mt Si"
-                        voteCount: 4
+                        voteCount: 1
+                        voters:
+                          - userId: "018f2b6b-6c1b-7c3a-9d4e-2b3c4d5e6f7a"
+                            displayName: "Quinn"
                       - optionId: "018f2b6b-6c1b-7c3a-9d4e-7a8b9c0d1e2f"
                         label: "Lake 22"
-                        voteCount: 7
+                        voteCount: 2
+                        voters:
+                          - userId: "018f2b6b-6c1b-7c3a-9d4e-3c4d5e6f7a8b"
+                            displayName: "Robin"
+                          - userId: "018f2b6b-6c1b-7c3a-9d4e-4d5e6f7a8b9c"
+                            displayName: "Sam"
+                    anonymousVotes: false
                     myVoteOptionId: "018f2b6b-6c1b-7c3a-9d4e-7a8b9c0d1e2f"
         "403":
           $ref: "#/components/responses/Forbidden"
@@ -605,7 +617,7 @@ paths:
                     isAnonymous: false
                     voteCount: 7
                     votedByMe: true
-                    submittedAt: "2026-05-20T00:00:00Z"
+                    submittedAt: "2026-05-20T00:00:00.000Z"
                   - questionId: "018f2b6b-6c1b-7c3a-9d4e-3c4d5e6f7a8b"
                     kind: "poll"
                     prompt: "Which trailhead should we carpool from?"
@@ -618,7 +630,7 @@ paths:
                     isAnonymous: true
                     voteCount: 5
                     votedByMe: false
-                    submittedAt: "2026-05-21T00:00:00Z"
+                    submittedAt: "2026-05-21T00:00:00.000Z"
                 nextCursor: null
         "403":
           $ref: "#/components/responses/Forbidden"
@@ -640,9 +652,10 @@ paths:
               kind: "text"
               prompt: "What's your favorite hike of the year?"
               isAnonymous: false
+              anonymousVotes: false
       responses:
         "201":
-          description: The created candidate, with `askedBy` populated (the submitter always sees their own attribution).
+          description: The created candidate. `askedBy` is `null` when `isAnonymous=true`, even for the submitter.
           content:
             application/json:
               schema:
@@ -659,7 +672,7 @@ paths:
                 isAnonymous: false
                 voteCount: 0
                 votedByMe: false
-                submittedAt: "2026-05-22T00:00:00Z"
+                submittedAt: "2026-05-22T00:00:00.000Z"
         "403":
           $ref: "#/components/responses/Forbidden"
         "409":
@@ -778,7 +791,7 @@ paths:
                 status: "draft"
                 body: "Lake 22, hands down."
                 imageMediaIds: []
-                updatedAt: "2026-06-02T10:00:00Z"
+                updatedAt: "2026-06-02T10:00:00.000Z"
                 publishedAt: null
         "403":
           $ref: "#/components/responses/Forbidden"
@@ -823,7 +836,7 @@ paths:
                     displayName: "Alex"
                     body: "Same — the switchbacks are brutal."
                     image: null
-                    createdAt: "2026-06-05T09:00:00Z"
+                    createdAt: "2026-06-05T09:00:00.000Z"
                     editedAt: null
                     deletedAt: null
                 nextCursor: null
@@ -879,8 +892,7 @@ paths:
                   thumbUrl: "https://opennewsletter-media-processed-prod-123456789012.s3.us-east-1.amazonaws.com/img/g/202606/thumb.webp?X-Amz-Expires=3600&X-Amz-Signature=3b1f…"
                   width: 1200
                   height: 800
-                  caption: null
-                createdAt: "2026-06-05T09:00:00Z"
+                createdAt: "2026-06-05T09:00:00.000Z"
                 editedAt: null
                 deletedAt: null
         "403":
@@ -930,8 +942,8 @@ paths:
                 displayName: "Alex"
                 body: "Same — the switchbacks are brutal. Worth it though."
                 image: null
-                createdAt: "2026-06-05T09:00:00Z"
-                editedAt: "2026-06-05T09:10:00Z"
+                createdAt: "2026-06-05T09:00:00.000Z"
+                editedAt: "2026-06-05T09:10:00.000Z"
                 deletedAt: null
         "403":
           $ref: "#/components/responses/Forbidden"
@@ -1163,65 +1175,15 @@ paths:
                 bytes: 4823920
                 width: 4032
                 height: 3024
-                caption: null
                 displayUrl: "https://opennewsletter-media-processed-prod-123456789012.s3.us-east-1.amazonaws.com/img/018f2b6b-6c1b-7c3a-9d4e-2b3c4d5e6f7a/202606/018f2b6b-6c1b-7c3a-9d4e-3c4d5e6f7a8b/018f2b6b-6c1b-7c3a-9d4e-1a2b3c4d5e6f/018f2b6b-6c1b-7c3a-9d4e-4d5e6f7a8b9c/display.webp?X-Amz-Expires=3600&X-Amz-Signature=3b1f…"
                 thumbUrl: "https://opennewsletter-media-processed-prod-123456789012.s3.us-east-1.amazonaws.com/img/018f2b6b-6c1b-7c3a-9d4e-2b3c4d5e6f7a/202606/018f2b6b-6c1b-7c3a-9d4e-3c4d5e6f7a8b/018f2b6b-6c1b-7c3a-9d4e-1a2b3c4d5e6f/018f2b6b-6c1b-7c3a-9d4e-4d5e6f7a8b9c/thumb.webp?X-Amz-Expires=3600&X-Amz-Signature=3b1f…"
                 errorMessage: null
-                uploadedAt: "2026-06-02T10:00:00Z"
-                processedAt: "2026-06-02T10:00:04Z"
+                uploadedAt: "2026-06-02T10:00:00.000Z"
+                processedAt: "2026-06-02T10:00:04.000Z"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
-    patch:
-      operationId: patchUpload
-      tags: [media]
-      summary: >
-        Set or clear an image's caption (`docs/design/api.md` §9.6). Caller must
-        own the image.
-      parameters:
-        - $ref: "#/components/parameters/ImageIdPath"
-        - $ref: "#/components/parameters/GroupIdQuery"
-        - $ref: "#/components/parameters/CycleIdQuery"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/PatchUploadRequest"
-            example:
-              caption: "Cocoa thermos at mile two."
-      responses:
-        "200":
-          description: The updated image.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ImageMediaResponse"
-              example:
-                imageId: "018f2b6b-6c1b-7c3a-9d4e-4d5e6f7a8b9c"
-                userId: "018f2b6b-6c1b-7c3a-9d4e-1a2b3c4d5e6f"
-                groupId: "018f2b6b-6c1b-7c3a-9d4e-2b3c4d5e6f7a"
-                cycleId: "202606"
-                questionId: "018f2b6b-6c1b-7c3a-9d4e-3c4d5e6f7a8b"
-                purpose: "response"
-                mimeType: "image/png"
-                status: "pending"
-                bytes: 1048576
-                width: null
-                height: null
-                caption: "Cocoa thermos at mile two."
-                displayUrl: null
-                thumbUrl: null
-                errorMessage: null
-                uploadedAt: "2026-06-02T10:00:00Z"
-                processedAt: null
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
     delete:
       operationId: deleteUpload
       tags: [media]
@@ -1276,12 +1238,11 @@ paths:
                 bytes: 16777216
                 width: null
                 height: null
-                caption: null
                 displayUrl: null
                 thumbUrl: null
                 errorMessage: "IMAGE_TOO_LARGE"
-                uploadedAt: "2026-06-02T10:00:00Z"
-                processedAt: "2026-06-02T10:00:02Z"
+                uploadedAt: "2026-06-02T10:00:00.000Z"
+                processedAt: "2026-06-02T10:00:02.000Z"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
@@ -1348,8 +1309,8 @@ paths:
                 bytes: 204800
                 avatarUrl: "https://opennewsletter-media-processed-prod-123456789012.s3.us-east-1.amazonaws.com/avatar/018f2b6b-6c1b-7c3a-9d4e-5e6f7a8b9c0d/display.webp?X-Amz-Expires=3600&X-Amz-Signature=3b1f…"
                 errorMessage: null
-                uploadedAt: "2026-06-02T10:00:00Z"
-                processedAt: "2026-06-02T10:00:01Z"
+                uploadedAt: "2026-06-02T10:00:00.000Z"
+                processedAt: "2026-06-02T10:00:01.000Z"
         "404":
           $ref: "#/components/responses/NotFound"
     delete:
@@ -1453,8 +1414,8 @@ paths:
                   - subscriptionId: "Wk0fV7cQx8yHn2Jp3sLqT9aBcDeFgHiJkLmNoPqRsTu"
                     endpoint: "https://fcm.googleapis.com/fcm/send/c1KrmpTuRm0:APA91bG"
                     userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/129.0"
-                    createdAt: "2026-10-05T14:00:00Z"
-                    lastSuccessAt: "2026-10-05T14:01:00Z"
+                    createdAt: "2026-10-05T14:00:00.000Z"
+                    lastSuccessAt: "2026-10-05T14:01:00.000Z"
                     failureCount: 0
         "401":
           $ref: "#/components/responses/Unauthenticated"
@@ -1566,7 +1527,7 @@ paths:
               example:
                 status: "ok"
                 version: "161cb16"
-                buildAt: "2026-09-27T18:00:00Z"
+                buildAt: "2026-09-27T18:00:00.000Z"
         "401":
           $ref: "#/components/responses/Unauthenticated"
 
@@ -2230,6 +2191,10 @@ components:
           type: string
           format: date-time
         editionsAnswered:
+          description: >
+            Editions with at least one non-empty answer from this member,
+            decided once at cycle close (not updated during the response
+            window).
           type: integer
 
     LeaderboardResponse:
@@ -2271,6 +2236,10 @@ components:
         userId:
           type: string
         editionsAnswered:
+          description: >
+            Editions with at least one non-empty answer from this member,
+            decided once at cycle close (not updated during the response
+            window).
           type: integer
         reactionsReceived:
           description: Reactions from other members on this member's answers.
@@ -2431,8 +2400,8 @@ components:
       type: object
       required: [userId, displayName, avatarColor, avatarUrl]
       description: >
-        `null` (at the call site, not here) when `isAnonymous=true` and the
-        caller is neither the submitter nor a group admin.
+        `null` (at the call site, not here) when `isAnonymous=true`, for every
+        caller: admins and the submitter included.
       properties:
         userId:
           type: string
@@ -2480,6 +2449,12 @@ components:
             - type: "null"
         isAnonymous:
           type: boolean
+        anonymousVotes:
+          type: boolean
+          description: >
+            Present exactly when `kind=poll`. Fixed when the poll is suggested.
+            `true` means the published edition shows only the totals; `false`
+            means it shows who picked each option (`docs/design/engagement.md` §3.5).
         voteCount:
           type: integer
         votedByMe:
@@ -2529,7 +2504,14 @@ components:
         isAnonymous:
           type: boolean
           default: false
-          description: Fixed at creation; hides `askedBy` from non-admin members when `true`.
+          description: Fixed at creation; when `true`, `askedBy` is `null` for every caller, admins and the submitter included.
+        anonymousVotes:
+          type: boolean
+          default: false
+          description: >
+            Polls only (`true` on a text question is a 422 `VALIDATION_FAILED`).
+            Fixed at creation. When `false`, the published edition shows who
+            picked each option; when `true`, only the totals.
 
     CandidateVoteResponse:
       type: object
@@ -2555,6 +2537,7 @@ components:
         - questionCount
         - myDraftCount
         - myPublishedCount
+        - myAnsweredCount
       properties:
         cycleId:
           type: string
@@ -2575,6 +2558,12 @@ components:
           type: integer
         myPublishedCount:
           type: integer
+        myAnsweredCount:
+          type: integer
+          description: >-
+            The caller's non-empty answers in this cycle, draft or published
+            (text with a non-blank body or an image, or a poll pick). Every one
+            publishes at close, so this is what "answered" means while a cycle is open.
 
     NewsletterListResponse:
       type: object
@@ -2612,7 +2601,7 @@ components:
 
     OpenQuestionResponse:
       type: object
-      required: [questionId, kind, prompt, displayOrder, askedBy, isAnonymous, myResponse]
+      required: [questionId, kind, prompt, displayOrder, askedBy, isAnonymous, isStanding, myResponse]
       properties:
         questionId:
           type: string
@@ -2628,10 +2617,21 @@ components:
             - type: "null"
         isAnonymous:
           type: boolean
+        isStanding:
+          type: boolean
+          description: >
+            True only for the standing question every cycle carries in
+            addition to its promoted candidates (`docs/design/lifecycle.md` §14).
         pollOptions:
           type: array
           items:
             $ref: "#/components/schemas/PollOptionResponse"
+        anonymousVotes:
+          type: boolean
+          description: >
+            Present exactly when `kind=poll`. Fixed when the poll is suggested.
+            `true` means the published edition shows only the totals; `false`
+            means it shows who picked each option (`docs/design/engagement.md` §3.5).
         myResponse:
           oneOf:
             - $ref: "#/components/schemas/MyResponseSummary"
@@ -2654,7 +2654,7 @@ components:
 
     CommentImageResponse:
       type: object
-      required: [imageId, displayUrl, thumbUrl, width, height, caption]
+      required: [imageId, displayUrl, thumbUrl, width, height]
       properties:
         imageId:
           type: string
@@ -2666,8 +2666,6 @@ components:
           type: integer
         height:
           type: integer
-        caption:
-          type: [string, "null"]
 
     CommentResponse:
       type: object
@@ -2782,9 +2780,22 @@ components:
           items:
             $ref: "#/components/schemas/ReactionGroupResponse"
 
+    PollVoter:
+      type: object
+      required: [userId, displayName]
+      description: >
+        One member who picked a poll option. Carries the name because a member
+        who has left the group is still listed, and is no longer in the
+        group's member list.
+      properties:
+        userId:
+          type: string
+        displayName:
+          type: string
+
     PublishedPollOptionResponse:
       type: object
-      required: [optionId, label, voteCount]
+      required: [optionId, label, voteCount, voters]
       properties:
         optionId:
           type: string
@@ -2792,11 +2803,18 @@ components:
           type: string
         voteCount:
           type: integer
+        voters:
+          type: array
+          description: >
+            Who picked this option, sorted by `displayName` (case-insensitive)
+            then `userId`. Always empty when the poll's `anonymousVotes=true`.
+          items:
+            $ref: "#/components/schemas/PollVoter"
 
     PublishedQuestionResponse:
       type: object
-      required: [questionId, kind, prompt, displayOrder, askedBy, isAnonymous]
-      description: Exactly one of `answers` (text) / `options`+`myVoteOptionId` (poll) is present, matching `kind`.
+      required: [questionId, kind, prompt, displayOrder, askedBy, isAnonymous, isStanding]
+      description: Exactly one of `answers` (text) / `options`+`anonymousVotes`+`myVoteOptionId` (poll) is present, matching `kind`.
       properties:
         questionId:
           type: string
@@ -2812,6 +2830,11 @@ components:
             - type: "null"
         isAnonymous:
           type: boolean
+        isStanding:
+          type: boolean
+          description: >
+            True only for the standing question every cycle carries in
+            addition to its promoted candidates (`docs/design/lifecycle.md` §14).
         answers:
           type: array
           items:
@@ -2820,6 +2843,12 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PublishedPollOptionResponse"
+        anonymousVotes:
+          type: boolean
+          description: >
+            Present exactly when `kind=poll`. Fixed when the poll is suggested.
+            `true` means the published edition shows only the totals; `false`
+            means it shows who picked each option (`docs/design/engagement.md` §3.5).
         myVoteOptionId:
           type: string
 
@@ -2920,9 +2949,7 @@ components:
           format: date-time
 
     SaveResponseRequest:
-      description: >
-        Tagged by `kind`. Image captions are set separately via
-        `PATCH /uploads/{imageId}` (§9.6), not part of this payload.
+      description: Tagged by `kind`.
       oneOf:
         - type: object
           required: [kind, body, imageMediaIds, publish]
@@ -3026,7 +3053,6 @@ components:
         - bytes
         - width
         - height
-        - caption
         - displayUrl
         - thumbUrl
         - errorMessage
@@ -3055,8 +3081,6 @@ components:
           type: [integer, "null"]
         height:
           type: [integer, "null"]
-        caption:
-          type: [string, "null"]
         displayUrl:
           type: [string, "null"]
           description: Presigned S3 GET URL, valid for up to 1 hour (`docs/design/media.md` §4.2); null until `status=ready`.
@@ -3075,15 +3099,6 @@ components:
         processedAt:
           type: [string, "null"]
           format: date-time
-
-    PatchUploadRequest:
-      type: object
-      required: [caption]
-      properties:
-        caption:
-          type: [string, "null"]
-          maxLength: 140
-          description: "`null` or an all-whitespace string clears the caption."
 
     CreateAvatarRequest:
       type: object

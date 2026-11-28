@@ -62,6 +62,7 @@ export function PublishedQuestion({
           kind={question.kind}
           askedBy={question.askedBy}
           isAnonymous={question.isAnonymous}
+          isStanding={question.isStanding}
         />
         <span className="mt-1 flex shrink-0 items-center gap-1.5 text-inkmuted">
           {collapsed && question.kind === "text" && (
@@ -101,7 +102,7 @@ export function PublishedQuestion({
           </div>
         ) : (
           <div className="mx-5 mt-4">
-            <PollWidget question={question} />
+            <PollWidget groupId={groupId} question={question} />
           </div>
         ))}
     </section>

@@ -79,6 +79,7 @@ function renderAt(questionId: string) {
         <MemoryRouter initialEntries={[`/g/g1/n/c1/respond/${questionId}`]}>
           <Routes>
             <Route path="/g/:groupId/n/:cycleId/respond/:questionId" element={<RespondPage />} />
+            <Route path="/g/:groupId/n/:cycleId" element={<div>Edition page</div>} />
           </Routes>
         </MemoryRouter>
       </AuthContext.Provider>
@@ -112,6 +113,7 @@ function textQuestion(
     displayOrder: 0,
     askedBy: null,
     isAnonymous: false,
+    isStanding: false,
     myResponse,
   };
 }
@@ -131,7 +133,7 @@ describe("RespondPage", () => {
     vi.useRealTimers();
   });
 
-  it("publishes a text response with the typed body and an empty imageMediaIds", async () => {
+  it("Done flushes the typed body and moves to the edition page when it's the only question", async () => {
     vi.mocked(api.getNewsletter).mockResolvedValue(
       openDetail([
         {
@@ -141,6 +143,7 @@ describe("RespondPage", () => {
           displayOrder: 0,
           askedBy: null,
           isAnonymous: false,
+          isStanding: false,
           myResponse: null,
         },
       ]),
@@ -152,11 +155,11 @@ describe("RespondPage", () => {
       groupId: "g1",
       cycleId: "c1",
       kind: "text",
-      status: "published",
+      status: "draft",
       body: "Hello world",
       imageMediaIds: [],
       updatedAt: "2026-06-02T00:00:00Z",
-      publishedAt: "2026-06-02T00:00:00Z",
+      publishedAt: null,
     });
 
     renderAt("q1");
@@ -165,7 +168,7 @@ describe("RespondPage", () => {
     fireEvent.change(textarea, { target: { value: "Hello world" } });
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+      fireEvent.click(screen.getByRole("button", { name: "Done" }));
       await flush();
     });
 
@@ -173,8 +176,278 @@ describe("RespondPage", () => {
       kind: "text",
       body: "Hello world",
       imageMediaIds: [],
-      publish: true,
+      publish: false,
     });
+    expect(await screen.findByText("Edition page")).toBeInTheDocument();
+  });
+
+  it("Done moves on without saving when the question is left blank", async () => {
+    vi.mocked(api.getNewsletter).mockResolvedValue(
+      openDetail([
+        {
+          questionId: "q1",
+          kind: "text",
+          prompt: "What's new?",
+          displayOrder: 0,
+          askedBy: null,
+          isAnonymous: false,
+          isStanding: false,
+          myResponse: null,
+        },
+      ]),
+    );
+
+    renderAt("q1");
+
+    await screen.findByPlaceholderText("Tell us about it…");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Done" }));
+      await flush();
+    });
+
+    expect(saveMyResponse).not.toHaveBeenCalled();
+    expect(await screen.findByText("Edition page")).toBeInTheDocument();
+  });
+
+  it("Done navigates to the next unanswered question, in display order", async () => {
+    vi.mocked(api.getNewsletter).mockResolvedValue(
+      openDetail([
+        {
+          questionId: "q1",
+          kind: "text",
+          prompt: "First question",
+          displayOrder: 0,
+          askedBy: null,
+          isAnonymous: false,
+          isStanding: false,
+          myResponse: {
+            responseId: "r1",
+            status: "draft",
+            body: "Already answered",
+            imageMediaIds: [],
+            updatedAt: "2026-06-01T00:00:00Z",
+            publishedAt: null,
+          },
+        },
+        {
+          questionId: "q2",
+          kind: "text",
+          prompt: "Second question",
+          displayOrder: 1,
+          askedBy: null,
+          isAnonymous: false,
+          isStanding: false,
+          myResponse: null,
+        },
+        {
+          questionId: "q3",
+          kind: "text",
+          prompt: "Third question",
+          displayOrder: 2,
+          askedBy: null,
+          isAnonymous: false,
+          isStanding: false,
+          myResponse: null,
+        },
+      ]),
+    );
+    saveMyResponse.mockResolvedValue({
+      responseId: "r2",
+      userId: "u_quinn",
+      questionId: "q2",
+      groupId: "g1",
+      cycleId: "c1",
+      kind: "text",
+      status: "draft",
+      body: "Second answer",
+      imageMediaIds: [],
+      updatedAt: "2026-06-02T00:00:00Z",
+      publishedAt: null,
+    });
+
+    renderAt("q2");
+
+    const textarea = await screen.findByPlaceholderText("Tell us about it…");
+    fireEvent.change(textarea, { target: { value: "Second answer" } });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Done" }));
+      await flush();
+    });
+
+    expect(await screen.findByRole("heading", { name: "Third question" })).toBeInTheDocument();
+  });
+
+  it("Done wraps around to an earlier unanswered question", async () => {
+    vi.mocked(api.getNewsletter).mockResolvedValue(
+      openDetail([
+        {
+          questionId: "q1",
+          kind: "text",
+          prompt: "First question",
+          displayOrder: 0,
+          askedBy: null,
+          isAnonymous: false,
+          isStanding: false,
+          myResponse: null,
+        },
+        {
+          questionId: "q2",
+          kind: "text",
+          prompt: "Second question",
+          displayOrder: 1,
+          askedBy: null,
+          isAnonymous: false,
+          isStanding: false,
+          myResponse: {
+            responseId: "r2",
+            status: "draft",
+            body: "Already answered",
+            imageMediaIds: [],
+            updatedAt: "2026-06-01T00:00:00Z",
+            publishedAt: null,
+          },
+        },
+        {
+          questionId: "q3",
+          kind: "text",
+          prompt: "Third question",
+          displayOrder: 2,
+          askedBy: null,
+          isAnonymous: false,
+          isStanding: false,
+          myResponse: null,
+        },
+      ]),
+    );
+    saveMyResponse.mockResolvedValue({
+      responseId: "r3",
+      userId: "u_quinn",
+      questionId: "q3",
+      groupId: "g1",
+      cycleId: "c1",
+      kind: "text",
+      status: "draft",
+      body: "Third answer",
+      imageMediaIds: [],
+      updatedAt: "2026-06-02T00:00:00Z",
+      publishedAt: null,
+    });
+
+    renderAt("q3");
+
+    const textarea = await screen.findByPlaceholderText("Tell us about it…");
+    fireEvent.change(textarea, { target: { value: "Third answer" } });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Done" }));
+      await flush();
+    });
+
+    expect(await screen.findByRole("heading", { name: "First question" })).toBeInTheDocument();
+  });
+
+  it("Done navigates to the edition page once every question is answered", async () => {
+    vi.mocked(api.getNewsletter).mockResolvedValue(
+      openDetail([
+        {
+          questionId: "q1",
+          kind: "text",
+          prompt: "First question",
+          displayOrder: 0,
+          askedBy: null,
+          isAnonymous: false,
+          isStanding: false,
+          myResponse: {
+            responseId: "r1",
+            status: "draft",
+            body: "Already answered",
+            imageMediaIds: [],
+            updatedAt: "2026-06-01T00:00:00Z",
+            publishedAt: null,
+          },
+        },
+        {
+          questionId: "q2",
+          kind: "text",
+          prompt: "Second question",
+          displayOrder: 1,
+          askedBy: null,
+          isAnonymous: false,
+          isStanding: false,
+          myResponse: null,
+        },
+      ]),
+    );
+    saveMyResponse.mockResolvedValue({
+      responseId: "r2",
+      userId: "u_quinn",
+      questionId: "q2",
+      groupId: "g1",
+      cycleId: "c1",
+      kind: "text",
+      status: "draft",
+      body: "Second answer",
+      imageMediaIds: [],
+      updatedAt: "2026-06-02T00:00:00Z",
+      publishedAt: null,
+    });
+
+    renderAt("q2");
+
+    const textarea = await screen.findByPlaceholderText("Tell us about it…");
+    fireEvent.change(textarea, { target: { value: "Second answer" } });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Done" }));
+      await flush();
+    });
+
+    expect(await screen.findByText("Edition page")).toBeInTheDocument();
+  });
+
+  it("never sends publish: true from the Done button", async () => {
+    vi.mocked(api.getNewsletter).mockResolvedValue(
+      openDetail([
+        {
+          questionId: "q1",
+          kind: "text",
+          prompt: "What's new?",
+          displayOrder: 0,
+          askedBy: null,
+          isAnonymous: false,
+          isStanding: false,
+          myResponse: null,
+        },
+      ]),
+    );
+    saveMyResponse.mockResolvedValue({
+      responseId: "r1",
+      userId: "u_quinn",
+      questionId: "q1",
+      groupId: "g1",
+      cycleId: "c1",
+      kind: "text",
+      status: "draft",
+      body: "Hello",
+      imageMediaIds: [],
+      updatedAt: "2026-06-02T00:00:00Z",
+      publishedAt: null,
+    });
+
+    renderAt("q1");
+
+    const textarea = await screen.findByPlaceholderText("Tell us about it…");
+    fireEvent.change(textarea, { target: { value: "Hello" } });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Done" }));
+      await flush();
+    });
+
+    for (const call of saveMyResponse.mock.calls) {
+      expect((call[3] as S["SaveResponseRequest"]).publish).toBe(false);
+    }
   });
 
   it("keeps a draft's existing images when the editor opens and the body is edited", async () => {
@@ -187,6 +460,7 @@ describe("RespondPage", () => {
           displayOrder: 0,
           askedBy: null,
           isAnonymous: false,
+          isStanding: false,
           myResponse: {
             responseId: "r1",
             status: "draft",
@@ -203,7 +477,6 @@ describe("RespondPage", () => {
       status: "ready",
       purpose: "response",
       mimeType: "image/jpeg",
-      caption: null,
       thumbUrl: "https://media.example/img1-thumb.webp",
       displayUrl: "https://media.example/img1.webp",
       width: 100,
@@ -260,6 +533,7 @@ describe("RespondPage", () => {
           displayOrder: 0,
           askedBy: null,
           isAnonymous: false,
+          isStanding: false,
           myResponse: null,
         },
       ]),
@@ -284,7 +558,6 @@ describe("RespondPage", () => {
       bytes: 1000,
       width: 800,
       height: 600,
-      caption: null,
       displayUrl: "https://media.test.invalid/img1/display.webp",
       thumbUrl: "https://media.test.invalid/img1/thumb.webp",
       errorMessage: null,
@@ -319,7 +592,7 @@ describe("RespondPage", () => {
     renderAt("q1");
 
     const textarea = await screen.findByPlaceholderText("Tell us about it…");
-    const fileInput = document.querySelector("input[type=file]") as HTMLInputElement;
+    const fileInput = screen.getByLabelText("Add photos") as HTMLInputElement;
     const file = new File([new Uint8Array(100)], "photo.jpg", { type: "image/jpeg" });
 
     vi.useFakeTimers();
@@ -385,7 +658,6 @@ describe("RespondPage", () => {
       status: "ready",
       purpose: "response",
       mimeType: "image/jpeg",
-      caption: null,
       thumbUrl: "https://media.example/img1-thumb.webp",
       displayUrl: "https://media.example/img1.webp",
       width: 100,
@@ -406,7 +678,7 @@ describe("RespondPage", () => {
     expect(saveMyResponse).not.toHaveBeenCalled();
   });
 
-  it("publishes a poll response with the selected option", async () => {
+  it("Done waits for the poll pick's save to settle, then moves on, without publishing", async () => {
     vi.mocked(api.getNewsletter).mockResolvedValue(
       openDetail([
         {
@@ -416,6 +688,7 @@ describe("RespondPage", () => {
           displayOrder: 0,
           askedBy: null,
           isAnonymous: true,
+          isStanding: false,
           pollOptions: [
             { optionId: "optA", label: "Option A" },
             { optionId: "optB", label: "Option B" },
@@ -424,41 +697,29 @@ describe("RespondPage", () => {
         },
       ]),
     );
-    saveMyResponse.mockResolvedValue({
-      responseId: "r2",
-      userId: "u_quinn",
-      questionId: "q2",
-      groupId: "g1",
-      cycleId: "c1",
-      kind: "poll",
-      status: "published",
-      pollOptionId: "optB",
-      imageMediaIds: [],
-      updatedAt: "2026-06-02T00:00:00Z",
-      publishedAt: "2026-06-02T00:00:00Z",
-    });
+    saveMyResponse.mockResolvedValue(pollDraft("optB"));
 
     renderAt("q2");
 
     const optionButton = await screen.findByRole("button", { name: "Option B" });
-    // The pick itself saves as a draft first (D2); Publish then promotes it.
-    saveMyResponse.mockResolvedValueOnce(pollDraft("optB"));
     await act(async () => {
       fireEvent.click(optionButton);
       await flush();
     });
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+      fireEvent.click(screen.getByRole("button", { name: "Done" }));
       await flush();
     });
 
-    expect(saveMyResponse).toHaveBeenCalledTimes(2);
-    expect(saveMyResponse).toHaveBeenLastCalledWith("g1", "c1", "q2", {
+    // The pick already saved as a draft on selection — Done sends nothing new.
+    expect(saveMyResponse).toHaveBeenCalledTimes(1);
+    expect(saveMyResponse).toHaveBeenCalledWith("g1", "c1", "q2", {
       kind: "poll",
       pollOptionId: "optB",
-      publish: true,
+      publish: false,
     });
+    expect(await screen.findByText("Edition page")).toBeInTheDocument();
   });
 
   it("saves the first poll pick immediately as a draft (D2)", async () => {
@@ -471,6 +732,7 @@ describe("RespondPage", () => {
           displayOrder: 0,
           askedBy: null,
           isAnonymous: true,
+          isStanding: false,
           pollOptions: [
             { optionId: "optA", label: "Option A" },
             { optionId: "optB", label: "Option B" },
@@ -497,9 +759,6 @@ describe("RespondPage", () => {
     });
     expect(optionButton).toHaveClass("border-grape");
     expect(screen.getByText(AUTO_PUBLISH_BADGE)).toBeInTheDocument();
-    expect(screen.getByRole("note")).toHaveTextContent(
-      /^Drafts are published automatically when responses close on .+\.$/,
-    );
   });
 
   it("saves immediately when the caller changes an already-published poll pick", async () => {
@@ -512,6 +771,7 @@ describe("RespondPage", () => {
           displayOrder: 0,
           askedBy: null,
           isAnonymous: true,
+          isStanding: false,
           pollOptions: [
             { optionId: "optA", label: "Option A" },
             { optionId: "optB", label: "Option B" },
@@ -568,6 +828,7 @@ describe("RespondPage", () => {
           displayOrder: 0,
           askedBy: null,
           isAnonymous: true,
+          isStanding: false,
           pollOptions: [
             { optionId: "optA", label: "Option A" },
             { optionId: "optB", label: "Option B" },
@@ -608,6 +869,7 @@ describe("RespondPage", () => {
           displayOrder: 0,
           askedBy: null,
           isAnonymous: true,
+          isStanding: false,
           pollOptions: [
             { optionId: "optA", label: "Option A" },
             { optionId: "optB", label: "Option B" },
@@ -636,6 +898,44 @@ describe("RespondPage", () => {
     expect(saveMyResponse).toHaveBeenCalledTimes(1);
     expect(optionB).not.toHaveClass("border-grape");
     expect(screen.getByRole("button", { name: "Option A" })).toHaveClass("border-grape");
+  });
+
+  describe("auto-publish badge (D2)", () => {
+    const draft = {
+      responseId: "r1",
+      status: "draft" as const,
+      body: "Half-written",
+      imageMediaIds: [],
+      updatedAt: "2026-06-02T00:00:00Z",
+      publishedAt: null,
+    };
+
+    it("says a non-empty draft publishes at close, with no separate note", async () => {
+      vi.mocked(api.getNewsletter).mockResolvedValue(openDetail([textQuestion(draft)]));
+
+      renderAt("q1");
+
+      expect(await screen.findByText(AUTO_PUBLISH_BADGE)).toBeInTheDocument();
+      expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    });
+
+    it("doesn't show the badge for a published answer", async () => {
+      vi.mocked(api.getNewsletter).mockResolvedValue(
+        openDetail([
+          textQuestion({
+            ...draft,
+            status: "published",
+            body: "Done",
+            publishedAt: "2026-06-02T00:00:00Z",
+          }),
+        ]),
+      );
+
+      renderAt("q1");
+
+      await screen.findByRole("button", { name: "Edit" });
+      expect(screen.queryByText(AUTO_PUBLISH_BADGE)).not.toBeInTheDocument();
+    });
   });
 
   describe("moving between questions (§7.3)", () => {
@@ -713,210 +1013,6 @@ describe("RespondPage", () => {
         publish: false,
       });
       expect(await screen.findByText("Question 2 of 3")).toBeInTheDocument();
-    });
-  });
-
-  it("merges the deadline and auto-publish note into one banner, and renames Save & exit to Done", async () => {
-    vi.mocked(api.getNewsletter).mockResolvedValue(
-      openDetail([
-        textQuestion({
-          responseId: "r1",
-          status: "draft",
-          body: "Half-written",
-          imageMediaIds: [],
-          updatedAt: "2026-06-02T00:00:00Z",
-          publishedAt: null,
-        }),
-      ]),
-    );
-
-    renderAt("q1");
-
-    expect(await screen.findByRole("button", { name: "Done" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Save.*exit/ })).not.toBeInTheDocument();
-
-    const closesBanner = await screen.findByText(/^Closes /);
-    const note = screen.getByRole("note");
-    // Both live in the same container, not two separate banners.
-    expect(closesBanner.closest("div")).toBe(note.closest("div"));
-  });
-
-  describe("the all-in overlay (§7.3, §18)", () => {
-    it("shows after publishing the last unanswered question in the edition, and dismisses", async () => {
-      vi.mocked(api.getNewsletter).mockResolvedValue(
-        openDetail([
-          { ...textQuestion(null), questionId: "q1" },
-          {
-            ...textQuestion({
-              responseId: "r2",
-              status: "published",
-              body: "Already done",
-              imageMediaIds: [],
-              updatedAt: "2026-06-01T00:00:00Z",
-              publishedAt: "2026-06-01T00:00:00Z",
-            }),
-            questionId: "q2",
-            displayOrder: 1,
-          },
-        ]),
-      );
-      saveMyResponse.mockResolvedValue({
-        responseId: "r1",
-        userId: "u_quinn",
-        questionId: "q1",
-        groupId: "g1",
-        cycleId: "c1",
-        kind: "text",
-        status: "published",
-        body: "Last one",
-        imageMediaIds: [],
-        updatedAt: "2026-06-02T00:00:00Z",
-        publishedAt: "2026-06-02T00:00:00Z",
-      });
-
-      renderAt("q1");
-      const textarea = await screen.findByPlaceholderText("Tell us about it…");
-      fireEvent.change(textarea, { target: { value: "Last one" } });
-
-      await act(async () => {
-        fireEvent.click(screen.getByRole("button", { name: "Publish" }));
-        await flush();
-      });
-
-      const overlay = await screen.findByRole("status");
-      expect(overlay).toHaveTextContent("You're all in");
-
-      fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
-      expect(screen.queryByRole("status")).not.toBeInTheDocument();
-    });
-
-    it("doesn't show when another question is still unanswered", async () => {
-      vi.mocked(api.getNewsletter).mockResolvedValue(
-        openDetail([
-          { ...textQuestion(null), questionId: "q1" },
-          { ...textQuestion(null), questionId: "q2", displayOrder: 1 },
-        ]),
-      );
-      saveMyResponse.mockResolvedValue({
-        responseId: "r1",
-        userId: "u_quinn",
-        questionId: "q1",
-        groupId: "g1",
-        cycleId: "c1",
-        kind: "text",
-        status: "published",
-        body: "Done with this one",
-        imageMediaIds: [],
-        updatedAt: "2026-06-02T00:00:00Z",
-        publishedAt: "2026-06-02T00:00:00Z",
-      });
-
-      renderAt("q1");
-      const textarea = await screen.findByPlaceholderText("Tell us about it…");
-      fireEvent.change(textarea, { target: { value: "Done with this one" } });
-
-      await act(async () => {
-        fireEvent.click(screen.getByRole("button", { name: "Publish" }));
-        await flush();
-      });
-
-      expect(screen.queryByRole("status")).not.toBeInTheDocument();
-    });
-  });
-
-  describe("auto-publish note (D2)", () => {
-    const closeAt = "2026-06-08T03:59:00Z";
-
-    function detailClosingAt(question: S["OpenQuestionResponse"]) {
-      return { ...openDetail([question]), responseCloseAt: closeAt };
-    }
-
-    it("shows the note, with the close date in the group's timezone, for a non-empty draft", async () => {
-      vi.mocked(api.getConfig).mockResolvedValue({
-        ...baseConfig(),
-        memberships: [
-          {
-            groupId: "g1",
-            role: "member",
-            groupName: "G",
-            timezone: "America/New_York",
-            gradient: "grape-sky",
-          },
-        ],
-      });
-      vi.mocked(api.getNewsletter).mockResolvedValue(
-        detailClosingAt(
-          textQuestion({
-            responseId: "r1",
-            status: "draft",
-            body: "Half-written",
-            imageMediaIds: [],
-            updatedAt: "2026-06-02T00:00:00Z",
-            publishedAt: null,
-          }),
-        ),
-      );
-
-      renderAt("q1");
-
-      const note = await screen.findByRole("note");
-      expect(note).toHaveTextContent(
-        "Drafts are published automatically when responses close on Jun 7, 11:59 PM EDT. " +
-          "Clear your answer if you don't want it included.",
-      );
-      expect(screen.getByText(AUTO_PUBLISH_BADGE)).toBeInTheDocument();
-    });
-
-    it("hides the note once the draft is cleared", async () => {
-      vi.mocked(api.getNewsletter).mockResolvedValue(
-        detailClosingAt(
-          textQuestion({
-            responseId: "r1",
-            status: "draft",
-            body: "Half-written",
-            imageMediaIds: [],
-            updatedAt: "2026-06-02T00:00:00Z",
-            publishedAt: null,
-          }),
-        ),
-      );
-
-      renderAt("q1");
-
-      const textarea = await screen.findByPlaceholderText("Tell us about it…");
-      expect(screen.getByRole("note")).toBeInTheDocument();
-      fireEvent.change(textarea, { target: { value: "   " } });
-      expect(screen.queryByRole("note")).not.toBeInTheDocument();
-    });
-
-    it("doesn't show the note with no answer yet", async () => {
-      vi.mocked(api.getNewsletter).mockResolvedValue(detailClosingAt(textQuestion(null)));
-
-      renderAt("q1");
-
-      await screen.findByPlaceholderText("Tell us about it…");
-      expect(screen.queryByRole("note")).not.toBeInTheDocument();
-    });
-
-    it("doesn't show the note for a published answer", async () => {
-      vi.mocked(api.getNewsletter).mockResolvedValue(
-        detailClosingAt(
-          textQuestion({
-            responseId: "r1",
-            status: "published",
-            body: "Done",
-            imageMediaIds: [],
-            updatedAt: "2026-06-02T00:00:00Z",
-            publishedAt: "2026-06-02T00:00:00Z",
-          }),
-        ),
-      );
-
-      renderAt("q1");
-
-      await screen.findByRole("button", { name: "Edit" });
-      expect(screen.queryByRole("note")).not.toBeInTheDocument();
-      expect(screen.queryByText(AUTO_PUBLISH_BADGE)).not.toBeInTheDocument();
     });
   });
 });

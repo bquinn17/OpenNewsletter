@@ -39,6 +39,11 @@ export function PollPicker({ question, selected, disabled, onSelect }: Props) {
             </button>
           );
         })}
+        <p className="pt-1 text-xs text-inkmuted">
+          {question.anonymousVotes === false
+            ? "Votes are shown with names once the edition publishes."
+            : "Anonymous poll: only the totals are shown."}
+        </p>
       </div>
     </div>
   );

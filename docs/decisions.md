@@ -24,7 +24,7 @@ A full read-through of the design after the hardening milestone turned up twelve
 
 **Decision.** When a cycle closes, the tick publishes every non-empty draft before it flips the cycle to `published`. Non-empty means a text answer with a body or images, or a poll pick. Empty drafts stay drafts. A poll pick saves as a draft as soon as it's made. While an answer is still an unpublished draft, the response editor says it will be published at close. Deadline reminders count a non-empty draft as answered.
 
-**Why.** A member who wrote an answer but never pressed Publish shouldn't be left out of the edition. Running the sweep before the condition-guarded status flip also makes the close crash-safe, because a tick that dies midway leaves the cycle `open` and the next tick finishes the job.
+**Why.** A member who wrote an answer shouldn't be left out of the edition for not pressing a button. Running the sweep before the condition-guarded status flip also makes the close crash-safe, because a tick that dies midway leaves the cycle `open` and the next tick finishes the job.
 
 **Where.** [`lifecycle.md` §5.3](design/lifecycle.md#53-publishnl), [`notifications.md` §7.2](design/notifications.md#72-per-recipient-body-customization), [`frontend.md` §7.3](design/frontend.md#73-respondpage-ggncrespondq).
 
@@ -105,16 +105,16 @@ A full read-through of the design after the hardening milestone turned up twelve
 
 **Decision.** Comments stay flat. Web Push and the admin UI stay as built. Threaded comments and comments or reactions on poll questions are not built.
 
-**Why.** A small group's threads are short, and flat lists are simpler to read on a phone. The designs for the deferred features are kept in [`future-ideas.md`](future-ideas.md) so they can be picked up later.
+**Why.** A small group's threads are short, and flat lists are simpler to read on a phone. The designs for the deferred features are kept in [`future-ideas.md`](../plans/future-ideas.md) so they can be picked up later.
 
-**Where.** [`engagement.md` §1](design/engagement.md#1-comments), [`future-ideas.md` §1](future-ideas.md#1-reply-comments)–§2.
+**Where.** [`engagement.md` §1](design/engagement.md#1-comments), [`future-ideas.md` §1](../plans/future-ideas.md#1-reply-comments)–§2.
 
 <a id="d12"></a>
 ### D12 — No per-PR CI stacks
 
 **Decision.** End-to-end tests run against the long-lived `dev` stack. Ephemeral per-PR `ci-pr-*` stacks are not built.
 
-**Why.** Per-PR isolation isn't worth the extra stacks, deploy time and clean-up machinery for a project this size. The design is kept in [`future-ideas.md` §3](future-ideas.md#3-ephemeral-per-pr-ci-stacks).
+**Why.** Per-PR isolation isn't worth the extra stacks, deploy time and clean-up machinery for a project this size. The design is kept in [`future-ideas.md` §3](../plans/future-ideas.md#3-ephemeral-per-pr-ci-stacks).
 
 **Where.** [`environments.md` §11](development/environments.md#11-ephemeral-ci-stacks).
 
@@ -223,13 +223,6 @@ The deployed site serves a demo at `/demo`: the normal app on the in-memory mock
 
 **Where.** [`frontend.md`](design/frontend.md) (the attach menu, GIF picker and renderer, CSP §12.1).
 
-<a id="audio-via-ffmpeg"></a>
-### Voice clips are transcoded by a static ffmpeg in a Lambda layer
-
-Every voice clip is transcoded to mono Opus at 24 kbps in WebM by `lambda-audio-process`, which runs a static arm64 `ffmpeg` from a Lambda layer. The same ffmpeg's decode pass gives the duration and the waveform peaks, so no `ffprobe` is shipped. The binary is John Van Sickle's static build, pinned by version and SHA-256 in `scripts/fetch_ffmpeg.sh`. His versioned old releases stay downloadable; BtbN's builds are kept for only 14 days, so a pin there would break. That build is GPL, which doesn't matter here: the binary only runs inside our Lambda and is never distributed.
-
-**Why transcode.** Browsers record in different formats (WebM/Opus in Chrome and Firefox, MP4/AAC in Safari), and picked files can be anything, including large WAVs. Serving one format gives one playback and caching story. Opus is the most compact codec browsers play, and Safari plays it in WebM but not in Ogg. Pure Rust (`symphonia` plus libopus bindings) would leave WebM muxing, resampling and the long tail of input formats to us. MediaConvert charges per output minute and is far more than this needs. See [`media.md`](design/media.md).
-
 <a id="early-bird-uses-last-edit-not-first-publish"></a>
 ### The year-in-review "Early bird" card uses the last edit, not the first publish
 
@@ -237,16 +230,61 @@ Every voice clip is transcoded to mono Opus at 24 kbps in WebM by `lambda-audio-
 
 **Why.** Measuring from the first manual publish rewards gaming it: start a draft the moment the edition opens, publish something thin immediately, then quietly flesh it out right up to the deadline — first-publish time says "early" while the member actually used the whole window. The last edit says what actually happened. It also means auto-published drafts no longer need special-casing out of the card: their `updated_at` already reflects whenever the member last touched them, unlike `published_at`, which for an auto-published draft is always the close time itself.
 
-**Where.** [`future-ideas.md` §11.1](future-ideas.md#111-the-cards) (the card) and §16.4 (the leaderboard-timing question this partially resolves). Not yet built.
+**Where.** [`future-ideas.md` §8.1](../plans/future-ideas.md#81-the-cards) (the card, not yet built). The leaderboard's own timing is settled [below](#editions-answered-counted-at-close).
 
 <a id="editions-answered-counted-at-close"></a>
 ### `editions_answered` is counted at close, not at first publish
 
-**Decision.** `MemberStats.editions_answered` (§2.17) stops bumping in real time when a member first publishes an answer. It's decided once, at close, by `publish(nl)`'s existing content check ([`data-model.md` §4](design/data-model.md#4-transactional-invariants) #4a) widened to cover every response row in the cycle, not just ones still `draft`: a member counts if any of their answers is non-empty at the moment of close, whatever its `status`. **This reverses shipped behavior** — `editions_answered` currently bumps inside `save_response`'s transaction (`backend/crates/persistence/src/responses.rs`) — so it needs an actual code change, not just a doc update.
+**Decision.** `MemberStats.editions_answered` ([`data-model.md` §2.17](design/data-model.md#217-memberstats)) never changes while the response window is open. It's decided once, at close, by `publish(nl)`'s content check ([`data-model.md` §4](design/data-model.md#4-transactional-invariants) #4a), applied to every response row in the cycle, not just ones still `draft`: a member counts if any of their answers is non-empty at the moment of close, whatever its `status`.
 
-**Why.** `PUT …/my-response` accepts an empty `body` even on an already-published response (`validation::body("")` is accepted, and publishing is sticky: `status` never reverts). So today a member can publish early, then clear their answer entirely before close, and still be credited with having answered, because the bump already fired at first publish. Deciding it from the content that's actually there at close removes that gap. It also means the leaderboard no longer updates live during the response window — standing is visible only once the edition is out, which the owner preferred anyway. Poll answers are unaffected: a `pollOptionId`, once set, can't be cleared.
+**Why.** `PUT …/my-response` accepts an empty `body` even on an already-published response (`validation::body("")` is accepted, and publishing is sticky: `status` never reverts). So a count taken at first publish would credit a member who published early and then cleared their answer before close. Deciding it from the content that's actually there at close removes that gap. It also means the leaderboard no longer updates live during the response window — standing is visible only once the edition is out, which the owner preferred anyway. Poll answers are unaffected: a `pollOptionId`, once set, can't be cleared.
 
-**Where.** [`future-ideas.md` §16.4](future-ideas.md#164-decision-editions_answered-counts-only-once-the-edition-closes). Not yet implemented — see that section for the migration-free rollout shape.
+**Where.** [`data-model.md` §4](design/data-model.md#4-transactional-invariants) #4/#4a, [`lifecycle.md` §5.3](design/lifecycle.md#53-publishnl), `scripts/backfill_member_stats.py`.
+
+<a id="answers-publish-at-close"></a>
+### The app doesn't publish answers by hand; every non-empty answer publishes at close
+
+**Decision.** RespondPage has no **Publish** button. Its **Done** button saves and moves on to the next unanswered question, and every save sends `publish: false`, so every non-empty answer is published by the close-time sweep ([D2](#d2)). The API still accepts `publish: true`, because installed PWAs running an older release send it. An answer published that way keeps its read-only view with an **Edit** toggle.
+
+**Why.** Autosave already stores every answer, so a per-question **Publish** button read as "nothing is saved until I press this", the opposite of what's true. And once `editions_answered` is counted at close ([above](#editions-answered-counted-at-close)), a manual publish changes nothing a member or the group can see before the edition is out: answers are shown only when the edition publishes. Two publish paths would be kept for no benefit.
+
+**Where.** [`frontend.md` §7.3](design/frontend.md#73-respondpage-ggncrespondq), [`api.md` §7.3](design/api.md#73-put-groupsgroupidnewsletterscycleidquestionsquestionidmy-response).
+
+<a id="jiff"></a>
+### Time math uses jiff, and every timestamp is RFC 3339 UTC at millisecond precision
+
+**Decision.** The backend uses `jiff` instead of `chrono` and `chrono-tz`, with the IANA time-zone database compiled in (`tzdb-bundle-always`). One type, `domain::Timestamp`, writes every instant as RFC 3339 in UTC with a `Z` suffix: `YYYY-MM-DDTHH:MM:SS.sssZ` in data attributes and API fields, and `YYYY-MM-DDTHH:MM:SSZ` in key attributes. The operator scripts write the same forms.
+
+**Why.** RustSec marks `chrono`, `chrono-tz` and `chrono-tz-build` unmaintained, with no fixed release, and advisories are fixed at the source rather than ignored. One fixed-width format matters because conditions such as `response_close_at > :now` compare stored strings, and string order matches time order only when the widths match. The millisecond form is the one JavaScript's `Date.prototype.toISOString()` writes, so the API and the frontend use the same format. Keys keep whole seconds because some are rebuilt from stored attributes, and every existing key was written that way. The time-zone database is compiled in because the Lambda runtime image isn't guaranteed to ship `/usr/share/zoneinfo`.
+
+**Where.** [`data-model.md` §1](design/data-model.md#1-table-shape-recap), [`lifecycle.md` §5.5](design/lifecycle.md#55-time-math-rust), [`api.md` §1](design/api.md#1-general-conventions).
+
+<a id="standing-question"></a>
+### Every edition ends with a standing free-response question
+
+**Decision.** Promotion adds one free-response question to every edition, after the voted-in ones. Its wording is in [`shared/standing-question.txt`](../shared/standing-question.txt). It doesn't use up a `questionsPerCycle` slot, nobody is credited with asking it, and groups can't turn it off.
+
+**Why.** It gives members somewhere to share news that no suggested question asked about. It also means an edition always has something to answer, even in a cycle where nobody suggested a question.
+
+**Where.** [`lifecycle.md` §14](design/lifecycle.md#14-the-standing-question), [`data-model.md` §2.8](design/data-model.md#28-locked-question), [`api.md` §5.2](design/api.md#52-get-groupsgroupidnewsletterscycleid).
+
+<a id="anonymous-means-anonymous"></a>
+### An anonymous question shows no name to anyone, admins and the submitter included
+
+**Decision.** When `isAnonymous=true`, every read returns `askedBy: null`, for every caller, on candidate and locked questions alike. Admins don't see who asked, and the submitter doesn't get their own name back either, not even in the `201` from creating the question. The server still records `submitted_by`.
+
+**Why.** Showing admins the asker meant "anonymous" wasn't anonymous to the people running the group. Showing submitters their own name on their anonymous questions made those questions look attributed, and a member reported it as a privacy bug. When everyone sees the same thing, nobody can mistake what the group sees.
+
+**Where.** [`api.md` §6.1](design/api.md#61-get-groupsgroupidcandidate-questions), [`data-model.md` §2.8](design/data-model.md#28-locked-question).
+
+<a id="poll-voters-shown"></a>
+### A published poll shows who voted, unless its suggester made it anonymous
+
+**Decision.** By default, the published edition shows who picked each poll option. The suggester can make a poll anonymous when suggesting it, and then only the totals are shown. The choice is fixed at creation, and polls created before it existed stay anonymous. Voters are never shown while the poll is open. A member who has left the group is still shown, because their vote still counts.
+
+**Why.** In a small group, who picked what is half the fun of a poll. Fixing the flag at creation, and keeping old polls anonymous, means nobody's vote is shown under a rule they didn't vote under. Hiding voters until publish stops people voting along with the crowd.
+
+**Where.** [`engagement.md` §3.5](design/engagement.md#35-anonymity), [`api.md` §5.2](design/api.md#52-get-groupsgroupidnewsletterscycleid).
 
 ---
 

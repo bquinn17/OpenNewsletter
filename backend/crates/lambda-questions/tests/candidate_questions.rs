@@ -31,6 +31,7 @@ fn text_request(prompt: &str) -> CreateCandidateRequest {
         prompt: prompt.to_owned(),
         poll_options: None,
         is_anonymous: false,
+        anonymous_votes: false,
     }
 }
 
@@ -145,7 +146,7 @@ async fn voting_on_a_non_voting_cycle_is_refused() {
 }
 
 #[tokio::test]
-async fn create_candidate_populates_the_submitters_own_attribution() {
+async fn anonymous_candidate_hides_the_name_even_from_its_admin_submitter() {
     let (_c, repo) = common::make_repo().await;
     let group = common::group("gat", "u1");
     common::seed_group_and_membership(&repo, &group, "u1", Role::Admin).await;
@@ -166,12 +167,8 @@ async fn create_candidate_populates_the_submitters_own_attribution() {
             .expect("member can submit a candidate");
 
     assert!(item.is_anonymous);
-    assert_eq!(
-        item.asked_by
-            .expect("submitter always sees own attribution")
-            .user_id,
-        UserId::new("u1")
-    );
+    // u1 is both the submitter and a group admin, and still gets no name back.
+    assert!(item.asked_by.is_none());
     assert_eq!(item.vote_count, 0);
     assert!(!item.voted_by_me);
 }
@@ -381,4 +378,87 @@ async fn admin_delete_refuses_a_candidate_that_has_already_been_promoted() {
     .await
     .expect_err("already-locked candidates can't be deleted");
     assert_eq!(err.code, ApiErrorCode::CandidatePromoted);
+}
+
+fn poll_request(prompt: &str) -> CreateCandidateRequest {
+    CreateCandidateRequest {
+        kind: domain::QuestionKind::Poll,
+        prompt: prompt.to_owned(),
+        poll_options: Some(vec![
+            domain::api::CreatePollOptionRequest {
+                label: "Mt Si".into(),
+            },
+            domain::api::CreatePollOptionRequest {
+                label: "Lake 22".into(),
+            },
+        ]),
+        is_anonymous: false,
+        anonymous_votes: false,
+    }
+}
+
+#[tokio::test]
+async fn anonymous_votes_defaults_false_and_round_trips_on_polls() {
+    let (_c, repo) = common::make_repo().await;
+    let group = common::group("gav1", "u1");
+    common::seed_group_and_membership(&repo, &group, "u1", Role::Member).await;
+    let voting = common::voting_newsletter("gav1", "202606");
+    newsletters::write_status_transition(&repo, &voting)
+        .await
+        .unwrap();
+    persistence::users::put_user(&repo, &common::user("u1"))
+        .await
+        .unwrap();
+
+    let state = state(repo);
+    let caller = UserId::new("u1");
+    let group_id = GroupId::new("gav1");
+
+    let open = handlers::create_candidate(&state, &caller, &group_id, poll_request("Which hike?"))
+        .await
+        .unwrap();
+    assert_eq!(open.anonymous_votes, Some(false));
+
+    let mut request = poll_request("Which lake?");
+    request.anonymous_votes = true;
+    let secret = handlers::create_candidate(&state, &caller, &group_id, request)
+        .await
+        .unwrap();
+    assert_eq!(secret.anonymous_votes, Some(true));
+
+    let text = handlers::create_candidate(&state, &caller, &group_id, text_request("Best hike?"))
+        .await
+        .unwrap();
+    assert_eq!(text.anonymous_votes, None);
+
+    let listed = handlers::list_candidates(&state, &caller, &group_id, Sort::Top, 20, None)
+        .await
+        .unwrap();
+    let find = |id: &QuestionId| listed.items.iter().find(|i| &i.question_id == id).unwrap();
+    assert_eq!(find(&open.question_id).anonymous_votes, Some(false));
+    assert_eq!(find(&secret.question_id).anonymous_votes, Some(true));
+    assert_eq!(find(&text.question_id).anonymous_votes, None);
+    let json = serde_json::to_value(find(&text.question_id)).unwrap();
+    assert!(json.get("anonymousVotes").is_none());
+}
+
+#[tokio::test]
+async fn anonymous_votes_on_a_text_question_is_rejected() {
+    let (_c, repo) = common::make_repo().await;
+    let group = common::group("gav2", "u1");
+    common::seed_group_and_membership(&repo, &group, "u1", Role::Member).await;
+    let voting = common::voting_newsletter("gav2", "202606");
+    newsletters::write_status_transition(&repo, &voting)
+        .await
+        .unwrap();
+
+    let state = state(repo);
+    let mut request = text_request("Best hike?");
+    request.anonymous_votes = true;
+    let err =
+        handlers::create_candidate(&state, &UserId::new("u1"), &GroupId::new("gav2"), request)
+            .await
+            .expect_err("text has no votes to hide");
+    assert_eq!(err.code, ApiErrorCode::ValidationFailed);
+    assert_eq!(err.code.http_status(), 422);
 }

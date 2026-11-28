@@ -25,7 +25,7 @@ const FLOAT_DURATION_MS = 800;
  * `[🔥 4] [🤣 2] [+]` — only the emoji already in use, plus one button that opens the full picker
  * (`docs/design/engagement.md` §2.5, §4.2). Toggling a
  * reaction on pops the pill and floats a cloned emoji up and away
- * (`docs/design/frontend.md` §18), skipped under `prefers-reduced-motion`.
+ * (`docs/design/frontend.md` §19), skipped under `prefers-reduced-motion`.
  */
 export function ReactionBar({ groupId, cycleId, questionId, responseId, reactionGroups }: Props) {
   const toggle = useToggleReaction(groupId, cycleId, questionId);

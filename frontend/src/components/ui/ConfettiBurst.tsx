@@ -4,7 +4,10 @@ import { useCelebration } from "../../state/celebration";
 // The accent palette (`tailwind.config.ts`).
 const COLORS = ["#FF5A6B", "#FFB178", "#7B5BFF", "#5AC8FF", "#3DD9A4", "#FFD23F"];
 const PIECE_COUNT = 70;
-/** The "all in" burst (`docs/design/frontend.md` §18) — every question answered — is bigger. */
+/**
+ * The "all in" burst (`docs/design/frontend.md` §19), shown by `CompletionCelebration` once
+ * every question is answered, is bigger.
+ */
 const BIG_PIECE_COUNT = 160;
 const BURST_MS = 3600;
 

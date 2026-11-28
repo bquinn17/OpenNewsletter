@@ -20,7 +20,11 @@ Two GSIs:
 
 All keys are strings. All ID values are UUIDv7 unless noted.
 
-**Key-timestamp format.** Any timestamp embedded in a key attribute (`pk`/`sk`/`gsi1*`/`gsi2*`) — or compared against one in a key-condition expression, such as the tick's `gsi2sk <= {nowISO}#~~~` bound — MUST use the fixed-width form `YYYY-MM-DDTHH:MM:SSZ` (whole seconds, `Z` suffix, no fractional part), produced by `persistence::keys::key_timestamp` (Rust: `DateTime::to_rfc3339_opts(SecondsFormat::Secs, true)`; Python: `dt.strftime("%Y-%m-%dT%H:%M:%SZ")`). Plain `DateTime::to_rfc3339()` is unsafe here: it emits `+00:00` instead of `Z` and a variable-width fractional part whenever the instant has non-zero nanoseconds, so two timestamps in the same second can sort inconsistently against each other. Elsewhere in this document, "ISO-8601" for a non-key application attribute (serialized via `serde_dynamo`) is unaffected by this rule and may keep the default `to_rfc3339()` form.
+**Timestamp format.** Every instant is RFC 3339, the internet profile of ISO 8601, in UTC with a `Z` suffix. `domain::Timestamp` (`backend/crates/domain/src/time.rs`) is the only type that writes one, in one of two widths:
+- **Data attributes** (the `ISO-8601` columns below) and API fields: `YYYY-MM-DDTHH:MM:SS.sssZ`, with exactly three fractional digits, as JavaScript's `Date.prototype.toISOString()` writes them. The width is fixed, so string order is time order. A condition that compares a stored timestamp, such as `response_close_at > :now`, relies on that, so its `:now` uses the same form.
+- **Key attributes** (`pk`/`sk`/`gsi1*`/`gsi2*`), and any bound compared against one, such as the tick's `gsi2sk <= {nowISO}#~~~`: `YYYY-MM-DDTHH:MM:SSZ`, at whole seconds. It MUST come from `persistence::keys::key_timestamp` (Python: `dt.strftime("%Y-%m-%dT%H:%M:%SZ")`). Keys stay at whole seconds because some are rebuilt from a stored attribute, such as a comment's `sk` from its `created_at`, and every existing key was written that way.
+
+A `Timestamp` holds whole milliseconds: `Timestamp::now()` and every parse truncate to them, so a value read back equals the one written. Parsing accepts any RFC 3339 instant (a `+00:00` offset, any number of fractional digits), which covers rows written before the format was fixed.
 
 ---
 
@@ -182,8 +186,9 @@ Suggested by users for the next not-yet-opened cycle.
 | `prompt` | string (≤500 chars) |
 | `poll_options` | array<{ option_id: UUIDv7, label: string }> \| null (only when `kind=poll`) |
 | `vote_count` | number (denormalized; updated transactionally on vote add/remove) |
-| `submitted_by` | user_id (always recorded; returned to non-admins ONLY when `is_anonymous=false`) |
+| `submitted_by` | user_id (always recorded; returned to callers ONLY when `is_anonymous=false`) |
 | `is_anonymous` | boolean (submitter's choice at creation; immutable thereafter) |
+| `anonymous_votes` | boolean (polls: whether the published edition hides who picked each option, [`engagement.md` §3.5](engagement.md#35-anonymity); always `false` on text questions; immutable). A missing attribute reads as `true`, so polls created before the flag existed stay anonymous. |
 | `submitted_at` | ISO-8601 |
 
 GSI1 enables "leaderboard for current cycle" reads in O(votes) without a scan.
@@ -230,7 +235,7 @@ It is written only inside §4 #1/#2 and the admin candidate-delete cascade, so i
 
 ### 2.8 Locked question
 
-A candidate that has been promoted into a specific newsletter.
+A candidate that has been promoted into a specific newsletter, or the edition's standing question ([`lifecycle.md` §14](lifecycle.md#14-the-standing-question)).
 
 | Attr | Value |
 |---|---|
@@ -244,8 +249,9 @@ A candidate that has been promoted into a specific newsletter.
 | `prompt` | string |
 | `poll_options` | array \| null |
 | `display_order` | number (admin-controllable; default = vote rank when promoted) |
-| `submitted_by` | user_id (copied from the candidate at promotion; returned to non-admins ONLY when `is_anonymous=false`) |
+| `submitted_by` | user_id (copied from the candidate at promotion; returned to callers ONLY when `is_anonymous=false`). Absent on the standing question, which nobody asked. |
 | `is_anonymous` | boolean (copied from the candidate at promotion; immutable) |
+| `anonymous_votes` | boolean (copied from the candidate at promotion; immutable; `false` on the standing question). Missing reads as `true`, as on the candidate. |
 | `locked_at` | ISO-8601 |
 
 Access patterns:
@@ -308,7 +314,6 @@ Each uploaded image. Originals lifecycle is owned by S3; the table tracks metada
 | `status` | `pending` \| `ready` \| `failed` |
 | `bytes` | number |
 | `width` / `height` | numbers (from processor) |
-| `caption` | string \| null (author-supplied, ≤140 chars; rendered beneath the image in the published view) |
 | `uploaded_at` | ISO-8601 |
 | `processed_at` | ISO-8601 \| null |
 | `error_message` | string \| null — why `status=failed`: `IMAGE_TOO_LARGE` or `IMAGE_DECODE_FAILED` ([`media.md` §3.2](media.md#32-presign)). `DELETED` is not written: `DELETE /uploads/{imageId}` deletes the row outright instead of soft-marking it `failed` ([D8](../decisions.md#d8); [`api.md` §9.4](api.md#94-delete-uploadsimageid)). |
@@ -436,8 +441,8 @@ One member's leaderboard counters in one group ([`api.md` §4.4](api.md#44-get-g
 | `sk` | `MEMBER#{user_id}` |
 | `entity` | `MemberStats` |
 | `group_id` / `user_id` | UUIDv7 |
-| `editions_answered` | number. Editions in which the member published at least one answer, counted in the publish transaction the first time they publish in a cycle (§4 #4, #4a). |
-| `last_answered_cycle` | `yyyymm` \| absent. The cycle `editions_answered` last counted. The bump is conditioned on this not already being the current cycle, so two concurrent first publishes count once (§4 #4). |
+| `editions_answered` | number. Published editions in which the member had at least one non-empty answer when responses closed. Counted once, at close, by the cycle tick's sweep (§4 #4a), never while the response window is open. |
+| `last_answered_cycle` | `yyyymm` \| absent. The cycle `editions_answered` last counted. The bump is conditioned on this not already being that cycle, so a re-run sweep, or a member with several non-empty answers, counts once (§4 #4a). |
 | `reactions_received` | number. Reactions from other members on this member's answers (§4 #8). |
 | `reactions_given` | number. Reactions this member gave to other members' answers. |
 | `comments_written` | number. Comments written, minus ones soft-deleted (§4 #9). |
@@ -453,7 +458,7 @@ The row is separate from `GroupMembership` (§2.2) for two reasons: the stats su
 Access patterns:
 - "All members' stats in a group" (AP23) → `Query pk=GROUP#{g}#STATS AND begins_with(sk, MEMBER#)`
 
-**Backfill.** `scripts/backfill_member_stats.py` recomputes every counter, streak and answer `reaction_count` from history and writes absolute values, so it's safe to run again. History is the published cycles, plus an open cycle's locked questions and published answers for `questions_asked` and `editions_answered`, since the live code counts both before the cycle publishes. It also sets the `last_answered_cycle` marker. It runs once when the leaderboard ships, right after the deploy: until it runs, every member's `editions_answered` reads 0 on the members list and the leaderboard. It runs again to repair a missed streak settlement.
+**Backfill.** `scripts/backfill_member_stats.py` recomputes every counter, streak and answer `reaction_count` from history and writes absolute values, so it's safe to run again. History is the published cycles, plus an open cycle's locked questions for `questions_asked`, since the live code counts that at promotion. `editions_answered` counts published cycles only, and only a member's non-empty answers, the same rule as the close-time sweep (§4 #4a). It also sets the `last_answered_cycle` marker. It runs once when the leaderboard ships, right after the deploy: until it runs, every member's `editions_answered` reads 0 on the members list and the leaderboard. It runs again to repair a missed streak settlement.
 
 ---
 
@@ -507,15 +512,18 @@ The following operations MUST use `TransactWriteItems`:
 
    The cancellation reason says which condition failed. A vote row means a concurrent duplicate request (idempotent success); a candidate count means a lost race (retry once); the tally means `VOTE_CAP_REACHED`.
 2. **Withdraw a vote** — Delete `CandidateVote` with `attribute_exists(sk)` AND Update `CandidateQuestion` with `vote_count -= 1` AND new `gsi1sk` AND `ADD votes_cast -1` on the tally (`votes_cast > 0`). The admin candidate delete removes each voter's vote together with the same tally decrement.
-3. **Promote candidates → locked questions** — for each promoted candidate, Put `LockedQuestion` AND Update `Newsletter` to set `locked_question_ids` and transition status from `voting` to `open`. Single transaction (cap 100 items). It also carries one `MemberStats` update (§2.17) per distinct suggester of a promoted, non-anonymous question: `ADD questions_asked :n`, where n is how many of that member's questions were promoted. One update per suggester, because a transaction can't touch the same item twice. That's at most 2 × `questions_per_cycle` + 1 = 41 items. Being in the same transaction means a lost promotion race can't count anything. The status flip is the only conditioned item. A plain `TransactionConflict`, such as a suggester's reaction landing on their `MemberStats` row at that moment, is retried (3 attempts in all). If the conflicts outlast that, the tick logs a warning and leaves the newsletter in `voting`, and the next tick promotes it.
-4. **Save / publish response** — every response save (draft or publish) is one transaction: Update the response row (content, `updated_at`, `response_id` via `if_not_exists`), plus a ConditionCheck on the Newsletter row. On publish, the Update also sets `status` to `published` and `published_at` via `if_not_exists`; publishing is sticky ([`api.md` §7.3](api.md#73-put-groupsgroupidnewsletterscycleidquestionsquestionidmy-response)). (No `version` attribute exists — drafts are last-write-wins, §5.) Must check `Newsletter.status = open AND response_close_at > now`. The transaction also increments the user's `MemberStats.editions_answered` (§2.17) by 1 IFF this is the user's first published response in this cycle (precondition: query AP15 for the user × cycle returns zero `published` rows before this write). Republishing or publishing additional answers in the same cycle does not double-count.
-
-   **The pre-read alone isn't enough:** two concurrent first publishes to different questions could both see zero published rows and both bump (`editions_answered` = 2). The bump `Update` also sets `last_answered_cycle = :cycle`, conditioned on `attribute_not_exists(last_answered_cycle) OR last_answered_cycle <> :cycle`. `persistence::responses::save_response` reads the cancellation reasons to decide what to do next:
-   - the bump's condition failed: retry without the bump, since the cycle is already counted
+3. **Promote candidates → locked questions** — for each promoted candidate, Put `LockedQuestion` AND Update `Newsletter` to set `locked_question_ids` and transition status from `voting` to `open`. Single transaction (cap 100 items). It also carries one `MemberStats` update (§2.17) per distinct suggester of a promoted, non-anonymous question: `ADD questions_asked :n`, where n is how many of that member's questions were promoted. One update per suggester, because a transaction can't touch the same item twice. The standing question ([`lifecycle.md` §14](lifecycle.md#14-the-standing-question)) is one more Put and has no suggester. That's at most 2 × `questions_per_cycle` + 2 = 42 items. Being in the same transaction means a lost promotion race can't count anything. The status flip is the only conditioned item. A plain `TransactionConflict`, such as a suggester's reaction landing on their `MemberStats` row at that moment, is retried (3 attempts in all). If the conflicts outlast that, the tick logs a warning and leaves the newsletter in `voting`, and the next tick promotes it.
+4. **Save / publish response** — every response save (draft or publish) is one transaction: Update the response row (content, `updated_at`, `response_id` via `if_not_exists`), plus a ConditionCheck on the Newsletter row. On publish, the Update also sets `status` to `published` and `published_at` via `if_not_exists`; publishing is sticky ([`api.md` §7.3](api.md#73-put-groupsgroupidnewsletterscycleidquestionsquestionidmy-response)). (No `version` attribute exists — drafts are last-write-wins, §5.) Must check `Newsletter.status = open AND response_close_at > now`. A save never touches `MemberStats`: `editions_answered` is decided at close (#4a). `persistence::responses::save_response` reads the cancellation reasons to decide what to do next:
    - only `TransactionConflict`s: retry unchanged (3 attempts in total)
    - anything else: the cycle check lost, which surfaces as `CYCLE_NOT_OPEN`
 
-4a. **Auto-publish non-empty drafts at cycle close** ([D2](../decisions.md#d2); [`lifecycle.md` §5.3](lifecycle.md#53-publishnl)). When `lambda-cycle-tick`'s `publish(nl)` runs, it first auto-publishes every non-empty draft **before** flipping the Newsletter to `published`: for each locked question it queries its answers (AP14), and for each `draft` response that's non-empty (text: `body` has non-whitespace OR `image_media_ids` non-empty; poll: `poll_option_id` set), it runs one `TransactWriteItems` — the response row conditioned on `status = draft`, setting `status = published`, `published_at = response_close_at`, plus the same `editions_answered`/`last_answered_cycle` bump as #4. The bump is an upsert on `MemberStats`, so a member who left before close still has the edition counted, the same as any other stat on their published answer, and no membership row comes back for them. **One transaction per draft, not one big one**: up to members × questions rows could exceed the 100-item `TransactWriteItems` cap. This is crash-safe because it runs before the status flip: a tick that crashes mid-pass leaves the cycle `open`, and the next tick's pass re-queries and redoes the remaining drafts; rows it already flipped fail their `status = draft` condition harmlessly and are skipped. The cancellation reasons are read as in #4: if only the bump's `last_answered_cycle` condition failed (the member already published another answer this cycle), the draft is retried **without** the bump; it must not be skipped. Empty drafts are left untouched and stay `draft` forever, same as today.
+   The SPA no longer sends `publish: true` ([`frontend.md` §7.3](frontend.md#73-respondpage-ggncrespondq)), so new answers stay `draft` until #4a publishes them. The API still accepts it, for installed PWAs running an older release.
+
+4a. **Auto-publish non-empty drafts and count `editions_answered` at cycle close** ([D2](../decisions.md#d2); [`lifecycle.md` §5.3](lifecycle.md#53-publishnl); [decision](../decisions.md#editions-answered-counted-at-close)). When `lambda-cycle-tick`'s `publish(nl)` runs, it does both **before** flipping the Newsletter to `published`. For each locked question it queries its answers (AP14).
+   - **Publish drafts.** For each `draft` response that's non-empty (text: `body` has non-whitespace OR `image_media_ids` non-empty; poll: `poll_option_id` set), it writes the response row conditioned on `status = draft`, setting `status = published` and `published_at = response_close_at`. One write per draft, not one big transaction: up to members × questions rows could exceed the 100-item `TransactWriteItems` cap. Empty drafts are left untouched and stay `draft` forever.
+   - **Count answerers.** A member is an *answerer* for the cycle if any of their answers is non-empty at that moment, whatever its `status`: a draft this pass published (or found already published by a concurrent pass), or an already-`published` row that passes the same content check. A published answer the member has since emptied doesn't count. Each answerer gets one conditional upsert on `MemberStats`: `ADD editions_answered 1` and `SET last_answered_cycle = :cycle`, conditioned on `attribute_not_exists(last_answered_cycle) OR last_answered_cycle <> :cycle`. A failed condition means the cycle is already counted. It's an upsert, so a member who left before close still has the edition counted, and no membership row comes back for them.
+
+   This is crash-safe because it all runs before the status flip. A tick that crashes mid-pass leaves the cycle `open`, and the next tick's pass re-queries and redoes the rest: rows it already published fail their `status = draft` condition harmlessly, and members it already counted fail the marker condition. A publish or count that errors counts as a failed sweep, so the cycle stays `open` for the next tick ([`lifecycle.md` §5.3](lifecycle.md#53-publishnl)).
 
 5. **Join group via invite** — Update `Invite` from `pending` to `consumed` AND Put `GroupMembership` AND Update `Group.member_count += 1` (with member-cap check).
 6. **Leave group** — Delete `GroupMembership` AND Update `Group.member_count -= 1` AND upsert the member's `MemberStats` (§2.17) with `current_streak = 0`, so a member who rejoins doesn't pick up a stale streak. `longest_streak` and the counters are kept. Kicks go through the same transaction. Because the `MemberStats` row is shared with every reaction, comment and streak settlement touching the member, a plain `TransactionConflict` is retried (`MEMBER_STATS_TX_ATTEMPTS` sends in all). Only a failed condition (the membership already gone, or the admin witness no longer an admin) counts as a lost race.

@@ -21,7 +21,7 @@ function useOnlineStatus(): boolean {
 }
 
 /** The badge copy for a saved, non-empty, unpublished draft (`docs/design/frontend.md` §7.3, D2). */
-export const AUTO_PUBLISH_BADGE = "Draft — publishes automatically at the deadline";
+export const AUTO_PUBLISH_BADGE = "Saved · publishes at close";
 
 export type SaveStateTone = "grape" | "coral" | "sun" | "mint";
 
@@ -35,7 +35,7 @@ const DOT_TONES: Record<SaveStateTone, string> = {
 type SaveStateDotProps = {
   tone: SaveStateTone;
   label: string;
-  /** Pulses the dot while a save is in flight (`docs/design/frontend.md` §18). */
+  /** Pulses the dot while a save is in flight (`docs/design/frontend.md` §19). */
   pulsing?: boolean;
   /** Draws a small check instead of the dot, for a just-settled save. */
   justSaved?: boolean;
@@ -44,7 +44,7 @@ type SaveStateDotProps = {
 /**
  * A dot (or, once a save settles, a small drawn check) plus a short label —
  * the save-state line shown above the bottom bar's buttons, not a wrapping
- * badge beside them (`docs/design/frontend.md` §7.3, §18). Shared by the text
+ * badge beside them (`docs/design/frontend.md` §7.3, §19). Shared by the text
  * editor (via `DraftStatusBadge`) and the poll picker's save state.
  */
 export function SaveStateDot({
@@ -99,7 +99,7 @@ type Props = {
   unpublishedDraft?: boolean;
 };
 
-/** Save-state indicator for the response editor (`docs/design/frontend.md` §7.3, §8.3, §18). */
+/** Save-state indicator for the response editor (`docs/design/frontend.md` §7.3, §8.3, §19). */
 export function DraftStatusBadge({ status, unpublishedDraft = false }: Props) {
   const online = useOnlineStatus();
 

@@ -29,10 +29,10 @@ export function EditionRow({ groupId, timezone, frequency, newsletter, votesLeft
   const href = isVoting ? `/g/${groupId}/upcoming` : `/g/${groupId}/n/${newsletter.cycleId}`;
   // The voting row links to `/upcoming`, not an edition page with a masthead to morph into, so
   // only a row that lands on the edition page carries the shared `view-transition-name`
-  // (`docs/design/frontend.md` §18) — unique per cycle, and only one element per cycle gets it.
+  // (`docs/design/frontend.md` §19) — unique per cycle, and only one element per cycle gets it.
   const description =
     newsletter.status === "open"
-      ? `${shortCountdown(newsletter.responseCloseAt)} left · you've published ${newsletter.myPublishedCount} of ${newsletter.questionCount}`
+      ? `${shortCountdown(newsletter.responseCloseAt)} left · you've answered ${newsletter.myAnsweredCount} of ${newsletter.questionCount}`
       : newsletter.status === "voting"
         ? `Suggest and vote on questions for next ${cadenceNoun(frequency)}${
             votesLeft === undefined ? "" : ` · ${votesLeft} vote${votesLeft === 1 ? "" : "s"} left`

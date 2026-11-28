@@ -32,12 +32,12 @@ export async function collectCspViolations(page: Page): Promise<{ violations: st
 /** The mock app always auto-authenticates as "Quinn" and defaults to the "Trail Crew" group. */
 export async function gotoHome(page: Page): Promise<void> {
   await page.goto("/");
-  await page.getByRole("heading", { name: /Hey Quinn/ }).waitFor();
+  await page.getByRole("tab", { name: "Editions" }).waitFor();
 }
 
 /** Home's row for the current group's open edition (`EditionRow.tsx`). */
 export async function openCurrentEdition(page: Page): Promise<void> {
-  await page.getByRole("link", { name: /you've published/ }).click();
+  await page.getByRole("link", { name: /you've answered/ }).click();
 }
 
 /** Home's row for the current group's voting cycle, which links to the candidates page. */
