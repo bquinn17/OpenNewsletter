@@ -1480,7 +1480,7 @@ The [frontend design review](frontend-design-review.md) is implemented, frontend
 - **Motion:** tokens and keyframes, press feedback and shimmer skeletons. Finishing the edition fires a bigger confetti burst behind the completion dialog. Upvotes spark and reorder in a view transition, reactions float up, and poll bars grow. Home morphs into the edition, and toasts spring up and swipe away.
 
 **Decisions (spec gaps).**
-- **Dark mode left out.** [`future-ideas.md` §10](../future-ideas.md#10-dark-mode) designs it with a saved preference, which is an API change. The CSS variables make it mostly a variable swap.
+- **Dark mode left out.** issue [#43](https://github.com/bquinn17/OpenNewsletter/issues/43) designs it with a saved preference, which is an API change. The CSS variables make it mostly a variable swap.
 - **No app-bar hide-on-scroll** (review §3.3). `PageHeader` is also sticky at the top and already covers the app bar once you scroll, so hiding the bar changes nothing on screen. `PageHeader` now sticks at `env(safe-area-inset-top)`, so it stays clear of the iOS status bar.
 - **The phase tints were lightened a little,** so each phase's `-ink` text passes on them. Inline error alerts use `bg-danger/[.04]`, because a `/10` tint dropped `danger` text to 4.14:1.
 - **The comment composer shows even while a thread is collapsed,** and posting expands the thread. Otherwise, commenting on an answer with comments would take an extra tap.

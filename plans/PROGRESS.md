@@ -54,7 +54,7 @@ Workstation setup for either machine: [`environments.md` §0](../docs/developmen
 
 These came out of the performance and cost review ([archived](archive/design-review-performance-cost.md)). Each needs the owner's call before or soon after M14. Questions 2 and 4 are settled; the numbers are kept so references stay valid.
 1. **Merge the API Lambdas into one?** That gives fewer cold starts, a shared membership cache, alarms that fit the ≤10 budget and a single build artifact. The cost is one broader IAM role, though every function already has table read/write.
-3. **Cap cost exposure.** Any Google or Facebook user can get a JWT. Options are reserved concurrency on the API function (easiest after 1), lower per-route throttles, or both. Rejecting sign-ups without an invite, or deleting accounts that don't redeem one within 24 hours, would also limit it ([`future-ideas.md` §12](future-ideas.md#12-invite-only-accounts-enforced-at-sign-up)).
+3. **Cap cost exposure.** Any Google or Facebook user can get a JWT. Options are reserved concurrency on the API function (easiest after 1), lower per-route throttles, or both. Rejecting sign-ups without an invite, or deleting accounts that don't redeem one within 24 hours, would also limit it (issue [#45](https://github.com/bquinn17/OpenNewsletter/issues/45)).
 5. **Raise the Lambda account concurrency quota.** Dev and prod share it. It's enough for launch, but too low before inviting many groups.
 
 ---

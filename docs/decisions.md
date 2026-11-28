@@ -105,16 +105,16 @@ A full read-through of the design after the hardening milestone turned up twelve
 
 **Decision.** Comments stay flat. Web Push and the admin UI stay as built. Threaded comments and comments or reactions on poll questions are not built.
 
-**Why.** A small group's threads are short, and flat lists are simpler to read on a phone. The designs for the deferred features are kept in [`future-ideas.md`](../plans/future-ideas.md) so they can be picked up later.
+**Why.** A small group's threads are short, and flat lists are simpler to read on a phone. The designs for the deferred features are kept in issues [#34](https://github.com/bquinn17/OpenNewsletter/issues/34) and [#35](https://github.com/bquinn17/OpenNewsletter/issues/35) so they can be picked up later.
 
-**Where.** [`engagement.md` §1](design/engagement.md#1-comments), [`future-ideas.md` §1](../plans/future-ideas.md#1-reply-comments)–§2.
+**Where.** [`engagement.md` §1](design/engagement.md#1-comments), issues [#34](https://github.com/bquinn17/OpenNewsletter/issues/34) and [#35](https://github.com/bquinn17/OpenNewsletter/issues/35).
 
 <a id="d12"></a>
 ### D12 — No per-PR CI stacks
 
 **Decision.** End-to-end tests run against the long-lived `dev` stack. Ephemeral per-PR `ci-pr-*` stacks are not built.
 
-**Why.** Per-PR isolation isn't worth the extra stacks, deploy time and clean-up machinery for a project this size. The design is kept in [`future-ideas.md` §3](../plans/future-ideas.md#3-ephemeral-per-pr-ci-stacks).
+**Why.** Per-PR isolation isn't worth the extra stacks, deploy time and clean-up machinery for a project this size. The design is kept in issue [#36](https://github.com/bquinn17/OpenNewsletter/issues/36).
 
 **Where.** [`environments.md` §11](development/environments.md#11-ephemeral-ci-stacks).
 
@@ -230,7 +230,7 @@ The deployed site serves a demo at `/demo`: the normal app on the in-memory mock
 
 **Why.** Measuring from the first manual publish rewards gaming it: start a draft the moment the edition opens, publish something thin immediately, then quietly flesh it out right up to the deadline — first-publish time says "early" while the member actually used the whole window. The last edit says what actually happened. It also means auto-published drafts no longer need special-casing out of the card: their `updated_at` already reflects whenever the member last touched them, unlike `published_at`, which for an auto-published draft is always the close time itself.
 
-**Where.** [`future-ideas.md` §8.1](../plans/future-ideas.md#81-the-cards) (the card, not yet built). The leaderboard's own timing is settled [below](#editions-answered-counted-at-close).
+**Where.** Issue [#41](https://github.com/bquinn17/OpenNewsletter/issues/41) (the card, not yet built). The leaderboard's own timing is settled [below](#editions-answered-counted-at-close).
 
 <a id="editions-answered-counted-at-close"></a>
 ### `editions_answered` is counted at close, not at first publish
