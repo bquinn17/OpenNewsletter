@@ -1325,7 +1325,7 @@ CI's `cargo deny` started failing on a new advisory, RUSTSEC-2026-0441 (`pin-uti
 
 ## Group leaderboard — what landed (2026-11-07)
 
-`/g/:groupId/leaderboard`: a page of light-hearted superlatives, built from per-member counters kept at write time ([`future-ideas.md` §5](../future-ideas.md#5-group-leaderboard) had the sketch). Design in [`data-model.md` §2.17](../../docs/design/data-model.md#217-memberstats) and §4 #3, #6, #8, #9, [`lifecycle.md` §5.3](../../docs/design/lifecycle.md#53-publishnl), [`api.md` §4.4](../../docs/design/api.md#44-get-groupsgroupidleaderboard) and [`frontend.md` §7.9](../../docs/design/frontend.md#79-leaderboard-tab-tableaderboard).
+`/g/:groupId/leaderboard`: a page of light-hearted superlatives, built from per-member counters kept at write time (sketched in `future-ideas.md` before it was built). Design in [`data-model.md` §2.17](../../docs/design/data-model.md#217-memberstats) and §4 #3, #6, #8, #9, [`lifecycle.md` §5.3](../../docs/design/lifecycle.md#53-publishnl), [`api.md` §4.4](../../docs/design/api.md#44-get-groupsgroupidleaderboard) and [`frontend.md` §7.9](../../docs/design/frontend.md#79-leaderboard-tab-tableaderboard).
 
 **What landed.**
 - `MemberStats` row per member per group (`GROUP#{g}#STATS` / `MEMBER#{u}`), upserted with `UpdateItem` by every writer (`persistence::member_stats`).
@@ -1406,16 +1406,42 @@ Three of the four owner UX review notes. The fourth, the group page tabs, landed
 
 ## Group page tabs and the members list — what landed (2026-11-23)
 
-[`future-ideas.md` §16](../future-ideas.md#16-group-page-editions-leaderboard-and-members-as-tabs). The members list was split out of §7, so it no longer waits on the map and profile fields, which stay there.
+Sketched in `future-ideas.md` before it was built. The members list was split out of the member map idea, so it no longer waits on the map and profile fields, which stay there.
 
 - **Home is the group page.** **Editions** (the default), **Leaderboard** and **Members** are `?tab=` tabs under the greeting. Switching replaces the history entry and doesn't remount the page ([`frontend.md` §7.1](../../docs/design/frontend.md#71-homepage-)).
 - **Leaderboard** moved from its own page into the tab ([`frontend.md` §7.9](../../docs/design/frontend.md#79-leaderboard-tab-tableaderboard)). The edition's **Group leaderboard** link opens the tab, and `/g/:g/leaderboard` redirects to it, so old links still work.
 - **Members** is a read-only list from `GET /groups/{g}`, in the same rows as the admin Members tab (shared `MemberSummary`). No API change.
 - The admin page and Home share a `TabBar`.
 
+## The "+" attach menu and GIFs from GIPHY — what landed
+
+Built from `future-ideas.md` §9–§10. GIFs are frontend only; the image-caption removal below touches the API too. The response editor and the comment composer attach through one **+** button (Photo, GIF) instead of the dashed drop box; the whole composer is the drop target, and pasting an image attaches it. A GIF is a `giphy:{id}` token in the body, resolved by one batched GIPHY lookup per page. Design: [`frontend.md` §18](../../docs/design/frontend.md#18-the--attach-menu-and-gifs-from-giphy).
+
+**Owner decisions.** GIFs are on for every group, with no setting, and the rating is fixed at `pg-13` ([D13](../../docs/decisions.md#d13)). Shipped together with the picker rather than renderer-first, because prod hasn't launched.
+
+**Image captions removed.** The editor's "Describe this image" field was never saved (nothing called `PATCH /uploads/{imageId}`), and the owner chose to drop captions rather than wire it up: the answer or comment text already gives an image its context. Gone: the field, `PATCH /uploads/{imageId}`, `PatchUploadRequest`, `MAX_IMAGE_CAPTION_CHARS`, and `caption` on `ImageMedia`, `ImageMediaResponse` and `CommentImageResponse`. This is safe for installed PWAs, which never called the route and read `caption` with a null fallback. Existing rows' `caption` attribute is ignored on read. An answer image's `alt` comes from its markdown token, and a comment image's link reads "Attached image" ([`frontend.md` §11](../../docs/design/frontend.md#11-accessibility--ux)).
+
+**Decisions (spec gaps).**
+- Without `VITE_GIPHY_API_KEY` the GIF item is hidden and tokens render as their titles, with no lookup.
+- No GIPHY analytics host in the CSP, because the client never pings it.
+- The optional `/gif` slash command in the comment box isn't built.
+- `useDismissableMenu` now skips disabled items when it picks the initial focus, since a menu item at its limit is disabled.
+- The GIPHY repo variables follow the repo's naming: `DEV_VITE_GIPHY_API_KEY` for dev, `VITE_GIPHY_API_KEY` for prod.
+
+**Found in review.** The renderer's 5-GIF cap counted tokens during render, so React's StrictMode double render hid the third GIF in dev; the cap now drops extra tokens from the body string before rendering (`capGiphyTokens`). Code comments cited `future-ideas.md`'s §9.x numbering as `frontend.md` sections; they cite §18 now.
+
+**Found in the second review.** **More GIFs** replaced the results instead of appending (the picker went to "loading" first, so there was no earlier page to merge). The open edition's draft preview showed raw `giphy:` tokens. A rate-limited embed's **Load GIF** was never enabled or wired, and the GIF menu item stayed disabled after the cooldown until something else re-rendered; `useGiphyCooldown()` now re-renders on its own. Every lookup failure read "GIF unavailable offline.", and with no API key the lookup still ran; offline and other failures now differ, and with no key there's no lookup. A GIF comment near 2000 characters failed with a 422, because the appended token wasn't counted. GIPHY titles containing `[`/`]` broke the token (`giphyToken` now replaces them). A GIF could be added to a read-only answer, and the composers' drop zone blocked dragging text into the textarea. Posting a GIF comment no longer sends every GIF on the page back to a spinner (`keepPreviousData`). One spec contradiction, settled by the code: §18.4 said the GIF item stays enabled while rate-limited so earlier picker results can still be picked, but the picker keeps no results between openings, so the item stays disabled and the doc now says so.
+
+**Owner changes after review.**
+- The fixed 10-minute cooldown is now a backoff: 10 s, 30 s, then doubling, capped at an hour, and reset by any successful call. When each pause ends, the refused lookup or search retries automatically, so the embed's **Load GIF** button is gone.
+- The copy now says GIFs are temporarily disabled because this site reached GIPHY's shared limit.
+- `plans/future-ideas.md` dropped its built entries (GIFs, the attach menu, the leaderboard and the group page tabs) and was renumbered. The leaderboard entry's open items moved to `frontend.md` §7.9, and its check-ins board moved to the check-ins idea.
+
+**Found taking the PR's screenshots.** No GIF ever rendered in the demo or mock builds: the mock IDs had underscores (`demo_party`), which the renderer rejects as GIPHY IDs are alphanumeric, and the generated stand-in GIF files were corrupt. The mock now uses two GIFs the owner picked from GIPHY, and a demo test checks a published answer's GIF shows. Separately, in the demo the banner sat inside the sticky app bar, making it taller than a page's sticky header, so the app bar showed under a pinned edition header; the banner now sits above the bar.
+
 ## Standing question, switcher join link and the name switch — what landed (2026-11-25)
 
 - **Every edition ends with a standing question**, worded once in [`shared/standing-question.txt`](../../shared/standing-question.txt): the backend embeds it at compile time and the demo data imports it. Promotion appends it as a text `LockedQuestion` with no `submitted_by`, after the voted-in questions and outside `questionsPerCycle`. The API marks it `isStanding: true` (a new required field on `OpenQuestionResponse` and `PublishedQuestionResponse`), with `askedBy: null`. An older frontend shows it with no byline. It earns nobody `questions_asked`. An edition with only this question still settles streaks. ([`lifecycle.md` §14](../../docs/design/lifecycle.md#14-the-standing-question), [decision](../../docs/decisions.md#standing-question).)
-- **The group switcher's menu ends with "Join with an invite code"**, which links to `/join`. The menu now opens even with one group. [`future-ideas.md` §17.1](../future-ideas.md#171-requesting-a-group) now has that entry, and the matching one in Settings, become "Join or Create a New Group", leading to a page that offers both.
+- **The group switcher's menu ends with "Join with an invite code"**, which links to `/join`. The menu now opens even with one group. [`future-ideas.md` §13.1](../future-ideas.md#131-requesting-a-group) now has that entry, and the matching one in Settings, become "Join or Create a New Group", leading to a page that offers both.
 - **The suggest form's name switch is the last control before Submit, and it starts on.** On attaches your name ("Asked by you"). Off asks anonymously ([`frontend.md` §7.5](../../docs/design/frontend.md#75-suggestpage)).
 

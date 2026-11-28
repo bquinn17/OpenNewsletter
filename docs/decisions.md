@@ -223,13 +223,6 @@ The deployed site serves a demo at `/demo`: the normal app on the in-memory mock
 
 **Where.** [`frontend.md`](design/frontend.md) (the attach menu, GIF picker and renderer, CSP §12.1).
 
-<a id="audio-via-ffmpeg"></a>
-### Voice clips are transcoded by a static ffmpeg in a Lambda layer
-
-Every voice clip is transcoded to mono Opus at 24 kbps in WebM by `lambda-audio-process`, which runs a static arm64 `ffmpeg` from a Lambda layer. The same ffmpeg's decode pass gives the duration and the waveform peaks, so no `ffprobe` is shipped. The binary is John Van Sickle's static build, pinned by version and SHA-256 in `scripts/fetch_ffmpeg.sh`. His versioned old releases stay downloadable; BtbN's builds are kept for only 14 days, so a pin there would break. That build is GPL, which doesn't matter here: the binary only runs inside our Lambda and is never distributed.
-
-**Why transcode.** Browsers record in different formats (WebM/Opus in Chrome and Firefox, MP4/AAC in Safari), and picked files can be anything, including large WAVs. Serving one format gives one playback and caching story. Opus is the most compact codec browsers play, and Safari plays it in WebM but not in Ogg. Pure Rust (`symphonia` plus libopus bindings) would leave WebM muxing, resampling and the long tail of input formats to us. MediaConvert charges per output minute and is far more than this needs. See [`media.md`](design/media.md).
-
 <a id="early-bird-uses-last-edit-not-first-publish"></a>
 ### The year-in-review "Early bird" card uses the last edit, not the first publish
 
@@ -237,7 +230,7 @@ Every voice clip is transcoded to mono Opus at 24 kbps in WebM by `lambda-audio-
 
 **Why.** Measuring from the first manual publish rewards gaming it: start a draft the moment the edition opens, publish something thin immediately, then quietly flesh it out right up to the deadline — first-publish time says "early" while the member actually used the whole window. The last edit says what actually happened. It also means auto-published drafts no longer need special-casing out of the card: their `updated_at` already reflects whenever the member last touched them, unlike `published_at`, which for an auto-published draft is always the close time itself.
 
-**Where.** [`future-ideas.md` §11.1](../plans/future-ideas.md#111-the-cards) (the card, not yet built). The leaderboard's own timing is settled [below](#editions-answered-counted-at-close).
+**Where.** [`future-ideas.md` §8.1](../plans/future-ideas.md#81-the-cards) (the card, not yet built). The leaderboard's own timing is settled [below](#editions-answered-counted-at-close).
 
 <a id="editions-answered-counted-at-close"></a>
 ### `editions_answered` is counted at close, not at first publish
