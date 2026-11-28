@@ -100,7 +100,7 @@ Cognito users who never finished onboarding (created an account but never redeem
 - `userCreateDate < now - 24 hours`
 - AND have no `COGNITO_SUB#{sub}` lookup row, i.e. never redeemed an invite
 
-The full design, including the race with a still-valid ID token, is [`future-ideas.md` §12.3](../../plans/future-ideas.md#123-delete-accounts-that-dont-redeem-an-invite-within-24-hours).
+The full design, including the race with a still-valid ID token, is option 2 of issue [#45](https://github.com/bquinn17/OpenNewsletter/issues/45).
 
 The same Lambda would also delete expired invite rows that aren't auto-cleaned by TTL (defensive).
 

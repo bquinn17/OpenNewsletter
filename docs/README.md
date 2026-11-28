@@ -59,7 +59,7 @@ How each subsystem works. Sections are numbered and cited from code.
 - [`backend/crates/shared/src/config.rs`](../backend/crates/shared/src/config.rs) holds every tunable number: windows, limits, debounces, image sizes.
 - [`.github/workflows/README.md`](../.github/workflows/README.md) lists the CI/CD workflows and the repo variables they need.
 - Each top-level directory and backend crate has a short `README.md`.
-- [`plans/`](../plans/) is project tracking, not documentation: [`PROGRESS.md`](../plans/PROGRESS.md) (status, blockers, known gaps), [`build-order.md`](../plans/build-order.md) (milestones and their done-when gates), [`future-ideas.md`](../plans/future-ideas.md) (designs kept for later but not scheduled) and [`archive/`](../plans/archive/) (milestone history and the original spec).
+- [`plans/`](../plans/) is project tracking, not documentation: [`PROGRESS.md`](../plans/PROGRESS.md) (status, blockers, known gaps), [`build-order.md`](../plans/build-order.md) (milestones and their done-when gates) and [`archive/`](../plans/archive/) (milestone history and the original spec). Designs kept for later but not scheduled are GitHub issues labelled [`future idea`](https://github.com/bquinn17/OpenNewsletter/issues?q=is%3Aissue+label%3A%22future+idea%22).
 
 ## Keeping these docs current
 
