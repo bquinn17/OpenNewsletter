@@ -4,7 +4,7 @@ One-time, out-of-band setup for each environment (`dev`, then `prod`): the domai
 
 Values are recorded in `.env.local`, a plain `KEY=value` file you create yourself at the repo root (gitignored). [`infra/opennewsletter/config.py`](../../infra/opennewsletter/config.py)'s `load_config` reads it — via `python-dotenv` if installed, otherwise a small built-in parser — then falls back to real environment variables for any key it doesn't find, so the same keys work locally or in CI. `scripts/bootstrap_admin.py` reads the same config in prod mode. Each step below names the keys to add.
 
-**Caution.** `load_config` reads `.env.local` the same way for `prod` as for `dev` — the file has no per-environment split — so a stray dev value (`APP_SECRET_ARN` especially) can leak into a local `prod` `cdk synth` or `cdk deploy`. Either keep `.env.local` dev-only and pass prod values as real environment variables for any local prod command, or double-check its contents first. CI has no `.env.local`, so this only affects local operator runs (tracked in [`PROGRESS.md`](../../plans/PROGRESS.md) B5).
+**Caution.** `load_config` reads `.env.local` the same way for `prod` as for `dev` — the file has no per-environment split — so a stray dev value (`APP_SECRET_ARN` especially) can leak into a local `prod` `cdk synth` or `cdk deploy`. Either keep `.env.local` dev-only and pass prod values as real environment variables for any local prod command, or double-check its contents first. CI has no `.env.local`, so this only affects local operator runs (tracked in [#54](https://github.com/bquinn17/OpenNewsletter/issues/54)).
 
 ---
 
@@ -127,7 +127,7 @@ aws secretsmanager delete-secret --secret-id opennewsletter/oauth/facebook/dev
 aws secretsmanager delete-secret --secret-id opennewsletter/vapid/dev
 ```
 
-Repeat the same for `prod` (`opennewsletter/prod`) as part of the M14 production deploy ([`build-order.md`](../../plans/build-order.md)) — see [`runbook.md`](runbook.md) "Repeat the one-time setup for prod".
+Repeat the same for `prod` (`opennewsletter/prod`) as part of the M14 production deploy ([#83](https://github.com/bquinn17/OpenNewsletter/issues/83)) — see [`runbook.md`](runbook.md) "Repeat the one-time setup for prod".
 
 **`.env.local`**: `APP_SECRET_ARN` (previously three separate ARNs: `GOOGLE_OAUTH_SECRET_ARN`, `FACEBOOK_OAUTH_SECRET_ARN`, `VAPID_SECRET_ARN`).
 

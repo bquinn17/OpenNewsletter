@@ -2,7 +2,7 @@
 
 The owner's standing decisions that shape the design: what was decided, why, and which page documents the resulting behaviour. Code comments and the design docs cite the numbered ones by ID ("D8"), so the IDs are stable and never reused.
 
-Each decision is already written into its design page as current behaviour. This page records the reasoning. For how and when each one landed (bugs found, test deltas), see [`plans/archive/progress-log.md`](../plans/archive/progress-log.md). Questions still waiting on the owner are listed under "Open owner questions" in [`plans/PROGRESS.md`](../plans/PROGRESS.md).
+Each decision is already written into its design page as current behaviour. This page records the reasoning. For how and when each one landed, see git history and the closed issues and PRs. Questions still waiting on the owner are issues labelled [`owner question`](https://github.com/bquinn17/OpenNewsletter/issues?q=is%3Aissue+label%3A%22owner+question%22).
 
 ---
 
@@ -305,4 +305,4 @@ A performance, cost and security review before the first production deploy ([arc
 When the owner settles a design question:
 1. Write the outcome into the owning design page as current behaviour.
 2. Add an entry here with what was decided, why, and where. Give it the next `D` number if code or docs will cite it by ID; otherwise give it a descriptive `<a id>` anchor.
-3. Record what landed in that milestone's entry in [`plans/archive/progress-log.md`](../plans/archive/progress-log.md).
+3. Record what landed in the PR that lands it, and close the `owner question` issue if there is one.

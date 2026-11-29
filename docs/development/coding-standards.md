@@ -258,7 +258,7 @@ These apply regardless of language.
 - Title matches commit subject convention.
 - Description sections (use as a template):
   - **What** — one or two sentences
-  - **Why** — link the relevant `docs/design/` page, or the milestone it belongs to ([`plans/build-order.md`](../../plans/build-order.md)) if it's operationally live
+  - **Why** — link the relevant `docs/design/` page, and the issue it closes (`Closes #N`, so merging closes it)
   - **How tested** — local commands run, screenshots if UI
   - **Risks / follow-ups**
 - Keep PRs small. A PR > 600 lines of diff is a smell; consider splitting.
@@ -296,4 +296,7 @@ Before opening a PR:
 - [ ] OpenAPI YAML (`shared/openapi.yaml`) updated if any route or schema changed; codegen re-run (`scripts/codegen_types.sh`).
 - [ ] **([D6](../decisions.md#d6))** A removed or renamed route/field ships **expand → contract**: add the new shape, ship the frontend release that uses it, and only remove the old shape in a later change. Backend and frontend deploy together from one SHA, backend first ([`testing-and-ci.md` §6](testing-and-ci.md#6-github-actions-workflows)), but an installed PWA keeps running its previous frontend release until its service worker updates, so the backend must keep serving it.
 - [ ] The relevant `docs/design/` page updated — and [`decisions.md`](../decisions.md) too, if you made a new standing decision — if you discovered a gap or made a non-obvious call.
-- [ ] PR description follows §6.3.
+- [ ] Public types in changed files have rustdoc / TSDoc where they aren't obvious.
+- [ ] `cargo deny check` clean.
+- [ ] After the change deploys to dev, its CloudWatch logs were checked.
+- [ ] PR description follows §6.3, and any follow-up found along the way is a new issue.
