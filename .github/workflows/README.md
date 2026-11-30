@@ -96,9 +96,9 @@ allows.
 ## Repo variables (Settings → Secrets and variables → Actions → Variables)
 
 `infra/opennewsletter/config.py` reads the same variable names for every
-env. **Unprefixed variables hold prod's values**, which `release.yml` and
-`infra-ci`'s prod diff read. **`DEV_`-prefixed variables hold dev's values**,
-and the `dev` job maps them onto the unprefixed names itself. Dev can
+env. **Unprefixed variables hold prod's values**, which `release.yml`
+reads. **`DEV_`-prefixed variables hold dev's values**, and the `dev` job
+and `infra-ci`'s dev diff map them onto the unprefixed names themselves. Dev can
 therefore never silently pick up a prod value. An unset variable reaches
 `config.py` as an empty string and falls back to its default; for
 `APP_SECRET_ARN` that's a placeholder, so both deploy jobs fail fast without it.
@@ -110,14 +110,14 @@ therefore never silently pick up a prod value. An unset variable reaches
 | `AWS_DIFF_ROLE_ARN` | `infra-ci.yml` | `CiStack`'s `GithubDiffRoleArn` output. The diff job no-ops until it's set. |
 | `FRONTEND_DOMAIN` | `release.yml` | prod's frontend domain, written to `dist/CNAME` |
 | `PROD_PAGES_REPO` | `release.yml` | `owner/repo` whose GitHub Pages site serves prod; `release.yml` pushes its `gh-pages` branch. Setup: [`operator-setup.md` §10](../../docs/operations/operator-setup.md#10-prod-frontend-pages-repo). |
-| `ROOT_DOMAIN`, `API_DOMAIN`, `COGNITO_DOMAIN_PREFIX` | `release.yml`, `infra-ci.yml` (diff) | prod values. `release.yml` fails fast if any is empty. |
+| `ROOT_DOMAIN`, `API_DOMAIN`, `COGNITO_DOMAIN_PREFIX` | `release.yml` | prod values. `release.yml` fails fast if any is empty. |
 | `HOSTED_ZONE_ID`, `HOSTED_ZONE_NAME` | same | prod values. Leave them empty while DNS stays outside Route53. |
 | `VITE_GIPHY_API_KEY` | `release.yml` | prod's GIPHY key; `DEV_VITE_GIPHY_API_KEY` is dev's, read by `deploy.yml`. Public by design, so a variable. Unset hides the GIF picker. See [`operator-setup.md` §11](../../docs/operations/operator-setup.md#11-giphy-api-keys). |
 | `APP_SECRET_ARN` | same | ARN of prod's combined Secrets Manager secret `opennewsletter/prod`. It replaces `GOOGLE_OAUTH_SECRET_ARN`, `FACEBOOK_OAUTH_SECRET_ARN` and `VAPID_SECRET_ARN` (D7), which can be deleted. See [`operator-setup.md` §7](../../docs/operations/operator-setup.md#7-combine-credentials-into-one-secrets-manager-secret-per-env). |
 | `BOOTSTRAP_ADMIN_EMAIL` | same | prod only (D5): the email the prod admin invite is bound to. No stack uses it; `scripts/bootstrap_admin.py --env prod` does. It's passed through so the config matches what the operator runs locally. |
-| `ALARM_EMAIL` | `deploy.yml`, `release.yml`, `infra-ci.yml` | **account-wide**, one value for both envs. It receives prod's alarm emails and the account's $5/mo budget alerts. The budget lives in the account-wide `CiStack`, which only `deploy.yml` deploys; a separate prod value would still reach it through a manual `cdk deploy --context env=prod --all`. |
-| `DEV_ROOT_DOMAIN`, `DEV_API_DOMAIN`, `DEV_COGNITO_DOMAIN_PREFIX`, `DEV_HOSTED_ZONE_ID`, `DEV_HOSTED_ZONE_NAME` | `deploy.yml` (`dev`) | dev's values for the same `config.py` inputs. Mirror whatever your local `.env.local` has; leave a variable empty to use `config.py`'s dev default. |
-| `DEV_APP_SECRET_ARN` | `deploy.yml` (`dev`) | ARN of `opennewsletter/dev`. Required: the `dev` job fails fast without it. |
+| `ALARM_EMAIL` | `deploy.yml`, `release.yml`, `infra-ci.yml` (diff) | **account-wide**, one value for both envs. It receives prod's alarm emails and the account's $5/mo budget alerts. The budget lives in the account-wide `CiStack`, which only `deploy.yml` deploys; a separate prod value would still reach it through a manual `cdk deploy --context env=prod --all`. |
+| `DEV_ROOT_DOMAIN`, `DEV_API_DOMAIN`, `DEV_COGNITO_DOMAIN_PREFIX`, `DEV_HOSTED_ZONE_ID`, `DEV_HOSTED_ZONE_NAME` | `deploy.yml` (`dev`), `infra-ci.yml` (diff) | dev's values for the same `config.py` inputs. Mirror whatever your local `.env.local` has; leave a variable empty to use `config.py`'s dev default. |
+| `DEV_APP_SECRET_ARN` | `deploy.yml` (`dev`), `infra-ci.yml` (diff) | ARN of `opennewsletter/dev`. Required: the `dev` job fails fast without it. |
 | `E2E_BASE_URL` | `e2e.yml` | targets a real dev stack instead of the self-served mock-mode app. Empty runs mock mode only. |
 
 `DEV_ROOT_DOMAIN` is also required: it's the dev frontend's domain, written to `dist/CNAME` and used for the dev build's sign-in redirect (`https://<domain>/auth/callback`, which dev's Cognito client allows). The dev build needs no `VITE_*` variables; it reads them from the stacks the job just deployed.
@@ -127,9 +127,8 @@ from `github.repository` inside the workflows, so it needs no variable.
 
 Keep prod's values at repo level only; the `production` environment holds
 no variables. An environment variable with the same name overrides the
-repo-level one for `release.yml`, but `infra-ci`'s diff job runs without an
-environment (`production` only admits `release`), so it only sees the
-repo-level value, and a stale override would go unnoticed until a release.
+repo-level one for `release.yml`, so a stale override there would go
+unnoticed until a release.
 
 ## Secrets
 

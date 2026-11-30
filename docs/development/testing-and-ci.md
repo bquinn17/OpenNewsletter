@@ -127,7 +127,7 @@ Six workflows, each with a header comment explaining it. Every `uses:` is pinned
 
 OIDC roles live in `CiStack` (`infra/opennewsletter/ci_stack.py`):
 - **`GithubDeployRole`** trusts `ref:refs/heads/main` (the dev deploy) and `environment:production` (the prod deploy), and may only assume the CDK bootstrap roles.
-- **`GithubDiffRole`** trusts pull requests and assumes **no** bootstrap role: the PR job runs the branch's own code, and the bootstrap lookup role's `ReadOnlyAccess` could scan the table and read private media. It gets only `DescribeStacks`/`GetTemplate` on the prod stacks and `CiStack`, and `cdk diff` runs with `--no-change-set`.
+- **`GithubDiffRole`** trusts pull requests and assumes **no** bootstrap role: the PR job runs the branch's own code, and the bootstrap lookup role's `ReadOnlyAccess` could scan the table and read private media. It gets only `DescribeStacks`/`GetTemplate` on the dev stacks and `CiStack`, and `cdk diff` runs with `--no-change-set`.
 
 ### 6.1 `frontend-ci.yml`
 
@@ -139,7 +139,7 @@ PRs and pushes touching `backend/**`: fmt, clippy, `cargo deny`, `cargo test --w
 
 ### 6.3 `infra-ci.yml`
 
-PRs and pushes touching `infra/**` or `scripts/**`: ruff, mypy and pytest over both `infra/` and `scripts/`, then `cdk synth` dev + prod. It installs `scripts/requirements.txt` as well as `infra/requirements.txt`, because mypy needs boto3 and py-vapid installed to check the scripts. On PRs, when `vars.AWS_DIFF_ROLE_ARN` is set, `cdk diff --context env=prod --no-change-set` is posted as a comment, using the same prod config variables as the deploy.
+PRs and pushes touching `infra/**` or `scripts/**`: ruff, mypy and pytest over both `infra/` and `scripts/`, then `cdk synth` dev + prod. It installs `scripts/requirements.txt` as well as `infra/requirements.txt`, because mypy needs boto3 and py-vapid installed to check the scripts. On PRs, when `vars.AWS_DIFF_ROLE_ARN` is set, `cdk diff --context env=dev --no-change-set` is posted as a comment, using the same `DEV_` config variables as the dev deploy.
 
 ### 6.4 `deploy.yml` and `release.yml` — dev auto-deploy, prod on release
 

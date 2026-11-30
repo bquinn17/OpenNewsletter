@@ -171,6 +171,23 @@ def test_diff_role_policy_only_reads_stack_templates(
             )
 
 
+def test_diff_role_reads_only_dev_and_ci_stacks(
+    ci_template: assertions.Template,
+) -> None:
+    # The PR diff runs against dev (this repo's deployment), so the role reads
+    # only dev's stacks and CiStack, never prod's.
+    policies = ci_template.find_resources("AWS::IAM::Policy")
+    diff_role_logical_id = _role_logical_id(ci_template, "OpenNewsletter-GithubDiff")
+    (diff_policy,) = [
+        p
+        for p in policies.values()
+        if any(r["Ref"] == diff_role_logical_id for r in p["Properties"]["Roles"])
+    ]
+    rendered = str(diff_policy["Properties"]["PolicyDocument"]["Statement"])
+    assert "stack/*-dev/*" in rendered
+    assert "-prod" not in rendered
+
+
 def test_outputs_both_role_arns(ci_template: assertions.Template) -> None:
     outputs = ci_template.find_outputs("*")
     assert "GithubDeployRoleArn" in outputs
