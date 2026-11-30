@@ -118,11 +118,30 @@ jobs:
       # the lookup role and falls back to these credentials; that's expected.
       - name: cdk diff against prod
         run: |
-          npx aws-cdk@2 diff --context env=prod --no-change-set > diff_output.txt 2>&1 || true
-          # Keep the PR comment body well under GitHub's limit.
-          head -c 60000 diff_output.txt > diff_output.truncated.txt
+          npx --yes aws-cdk@2 diff --context env=prod --no-change-set --no-color > diff_output.txt 2>&1 || true
+          # The raw output isn't markdown (`[+]`, box-drawing tables, `${...}`),
+          # so it goes in a fenced block. A tilde fence can't collide with
+          # backticks in the output. Keep the body well under GitHub's 65536-char
+          # limit, cutting at a line boundary so the fence closes cleanly.
+          {
+            echo "### \`cdk diff\` against prod"
+            echo
+            echo "<details><summary>Show diff</summary>"
+            echo
+            echo '~~~~text'
+            if [ "$(wc -c < diff_output.txt)" -gt 60000 ]; then
+              head -c 60000 diff_output.txt | sed '$d'
+              echo '... (truncated; full output is in the job log)'
+            else
+              cat diff_output.txt
+            fi
+            echo '~~~~'
+            echo
+            echo "</details>"
+          } > diff_comment.md
+          cat diff_output.txt
 
       - uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
         with:
           header: cdk-diff-prod
-          path: infra/diff_output.truncated.txt
+          path: infra/diff_comment.md
