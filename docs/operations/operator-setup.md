@@ -167,7 +167,7 @@ GIFs ([D13](../decisions.md#d13), [`frontend.md` §18](../design/frontend.md#18-
 
 1. At [developers.giphy.com](https://developers.giphy.com/dashboard/), create an app of type **API** and copy its beta key. Create one app per env, so dev testing can't use up prod's hourly allowance.
 2. Set the repo variables `DEV_VITE_GIPHY_API_KEY` (dev) and `VITE_GIPHY_API_KEY` (prod). They're variables, not secrets: the key ships in the bundle, and GIPHY's keys are public by design.
-3. For `make fe` against dev, put `VITE_GIPHY_API_KEY=<dev key>` in `frontend/.env.local`.
+3. For `make fe` against dev, put `VITE_GIPHY_API_KEY=<dev key>` in `frontend/.env.dev.local` (gitignored). `make fe` runs Vite with `--mode dev`, which reads `.env.dev.local` on top of `.env.dev`, and `scripts/write_frontend_env.py` never overwrites it. Don't use `frontend/.env.local`: Vite loads it in every mode, so it would also replace the placeholder keys in `.env.development` (mock mode) and `.env.e2e`.
 
 Watch usage on GIPHY's dashboard. A beta key allows 100 calls an hour across everyone using the app ([`frontend.md` §18.4](../design/frontend.md#184-the-shared-rate-limit)).
 
