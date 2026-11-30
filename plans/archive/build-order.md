@@ -1,6 +1,6 @@
 # Build order, M0–M14 (archived)
 
-_Archived. Open work, including the M14 release and the dev gates still to check, is tracked in [GitHub issues](https://github.com/bquinn17/OpenNewsletter/issues): the [`milestone`](https://github.com/bquinn17/OpenNewsletter/issues?q=is%3Aissue+label%3A%22milestone%22) issue for the release and the [`dev gate`](https://github.com/bquinn17/OpenNewsletter/issues?q=is%3Aissue+label%3A%22dev+gate%22) issues for the gates. The cross-cutting checklist below now lives in [`coding-standards.md` §8](../../docs/development/coding-standards.md#8-pre-flight-checklist-for-any-code-writing-task)._
+_Archived. Open work, including the M14 release and the dev gates still to check, is tracked in [GitHub issues](https://github.com/bquinn17/OpenNewsletter/issues): the [`v1 release`](https://github.com/bquinn17/OpenNewsletter/milestone/1) milestone for the release and the [`dev gate`](https://github.com/bquinn17/OpenNewsletter/issues?q=is%3Aissue+label%3A%22dev+gate%22) issues for the gates. The cross-cutting checklist below now lives in [`coding-standards.md` §8](../../docs/development/coding-standards.md#8-pre-flight-checklist-for-any-code-writing-task)._
 
 The milestone sequence from empty repo to a deployed v1. Each milestone names the docs to read, its deliverables and a "done when" gate. Before starting one, read [`overview.md`](../../docs/overview.md) and [`coding-standards.md`](../../docs/development/coding-standards.md); the §8 pre-flight checklist in the latter applies before any PR.
 

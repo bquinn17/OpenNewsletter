@@ -14,7 +14,7 @@ A multi-tenant PWA where small groups of friends collaboratively produce a newsl
 
 ## Status
 
-Pre-release. Milestones M0–M13.5 are code-complete. Dev is live at [dev.betterloop.site](https://dev.betterloop.site), and every push to `main` redeploys it. Production isn't deployed yet: it waits on the remaining operator setup, and the production deploy (M14) is next. Open work is tracked in [GitHub issues](https://github.com/bquinn17/OpenNewsletter/issues); the open [`milestone`](https://github.com/bquinn17/OpenNewsletter/issues?q=is%3Aissue+label%3A%22milestone%22) issue tracks the release.
+Pre-release. Milestones M0–M13.5 are code-complete. Dev is live at [dev.betterloop.site](https://dev.betterloop.site), and every push to `main` redeploys it. Production isn't deployed yet: it waits on the remaining operator setup, and the production deploy (M14) is next. Open work is tracked in [GitHub issues](https://github.com/bquinn17/OpenNewsletter/issues); the [`v1 release`](https://github.com/bquinn17/OpenNewsletter/milestone/1) milestone tracks the release.
 
 ## Local development
 

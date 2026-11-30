@@ -86,7 +86,8 @@ Group, Member, Cycle/Newsletter, Candidate question, Locked question, Response/A
 ## Picking up work
 
 Work is tracked in [GitHub issues](https://github.com/bquinn17/OpenNewsletter/issues), not in repo files. **Start with the open issues** (`gh issue list`; filter with `--label`):
-- the open `milestone` issue tracks the next release and links everything that must land before and after it
+- the [`v1 release`](https://github.com/bquinn17/OpenNewsletter/milestone/1) GitHub milestone holds what the next release needs; its tracking issue lists the checks before, during and after it, with the blockers as sub-issues
+- priority labels order the work: `P0` is needed for the release, `P1` comes alongside or soon after it, `P2` is later. Work P0 first; give every new issue a priority
 - `blocker` blocks the next release; `dev gate` is a milestone gate still to check against dev; `operator task` is owner-only work (accounts, secrets, deploys, DNS); `owner question` needs the owner's call; `known gap` is a known shortfall in what's built; `future idea` is designed but not scheduled
 
 Standing owner decisions (D1–D12 and later), with their reasoning, are in [`docs/decisions.md`](docs/decisions.md).
