@@ -7,7 +7,7 @@ These pages describe the system as built: how each part works, why it works that
 ## Where to start
 
 - **New to the project:** read [`overview.md`](overview.md) (architecture, stack, repo layout, glossary), then the design page for the area you care about.
-- **Writing code:** set up your machine with [`environments.md` §0](development/environments.md#0-workstation-setup), then read [`coding-standards.md`](development/coding-standards.md) and [`testing-and-ci.md`](development/testing-and-ci.md). The standards end with a pre-flight checklist for every PR.
+- **Writing code:** set up your machine with [`environments.md` §0](development/environments.md#0-workstation-setup), then read [`coding-standards.md`](development/coding-standards.md) and [`testing-and-ci.md`](development/testing-and-ci.md), and for UI work [`design-language.md`](design/design-language.md). The standards end with a pre-flight checklist for every PR.
 - **Deploying or operating:** [`operator-setup.md`](operations/operator-setup.md) covers the one-time setup, [`runbook.md`](operations/runbook.md) the deploys, and [`smoke-test.md`](operations/smoke-test.md) the check to run afterwards.
 
 ## All pages
@@ -22,6 +22,7 @@ How each subsystem works. Sections are numbered and cited from code.
 | [`data-model.md`](design/data-model.md) | The DynamoDB single table: entities, keys, access patterns, transactions |
 | [`api.md`](design/api.md) | Every HTTP route: semantics, auth and errors. Wire shapes are in [`shared/openapi.yaml`](../shared/openapi.yaml) |
 | [`frontend.md`](design/frontend.md) | The React PWA: routing, pages, drafts, data flow, service worker, build |
+| [`design-language.md`](design/design-language.md) | What the app should look and feel like: principles, color, type, layout, components to reuse, voice, and a checklist for each screen |
 | [`auth.md`](design/auth.md) | Cognito sign-in, invite redemption, the bootstrap admin, tenant isolation |
 | [`lifecycle.md`](design/lifecycle.md) | The cycle state machine and the tick that drives it |
 | [`notifications.md`](design/notifications.md) | Web Push: subscriptions, preferences, fan-outs, deadline reminders |

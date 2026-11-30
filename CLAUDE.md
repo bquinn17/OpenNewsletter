@@ -6,6 +6,7 @@ This file is loaded into every Claude Code conversation in this repo. Keep it sh
 
 1. [`docs/overview.md`](docs/overview.md) — system map, glossary, repo layout
 2. [`docs/development/coding-standards.md`](docs/development/coding-standards.md) — style, linting, testing, error handling, naming, comments, commits, PR conventions
+3. For any UI work: [`docs/design/design-language.md`](docs/design/design-language.md) — what the app should feel like, the color, type and layout rules, the components to reuse, and a checklist for each screen
 
 A milestone or task is not "done" until its work conforms to those standards. The pre-flight checklist at [`coding-standards.md` §8](docs/development/coding-standards.md#8-pre-flight-checklist-for-any-code-writing-task) applies before opening any PR.
 

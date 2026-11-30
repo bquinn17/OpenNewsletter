@@ -2,6 +2,8 @@
 
 How the SPA is built, routed, and shipped: React 18 + TypeScript + Vite + Tailwind, deployed as static assets to GitHub Pages on a custom domain. Mobile-first, constrained to the middle third on desktop. Progressive Web App with an installable manifest, a service worker, and Web Push. Read this alongside [`api.md`](api.md) for the wire shapes the frontend consumes and [`auth.md`](auth.md) for the OIDC flow; `frontend/src/types/api.ts` (generated from `shared/openapi.yaml`) is the source of truth for API types, and the code under `frontend/src/` is the source of truth for everything else here.
 
+What the app should look and feel like, and which patterns and components to reuse, is in [`design-language.md`](design-language.md). This page holds the values and the behavior it builds on.
+
 ---
 
 ## 1. Build tooling

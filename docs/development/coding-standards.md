@@ -180,6 +180,7 @@ These apply regardless of language.
 - Follow `react-hooks/exhaustive-deps`. If you must disable, justify inline.
 
 ### 3.7 Styling
+- Follow [`design-language.md`](../design/design-language.md): its color, type and layout rules, the shared components it lists, and its checklist for each screen.
 - Tailwind-first. Custom CSS only for things Tailwind can't express cleanly (complex animations, prose typography overrides).
 - Class lists: prefer `clsx` for conditional classes. Don't string-concatenate.
 - No inline styles except for genuinely dynamic values (e.g., a stacked-bar width from a vote percentage).
