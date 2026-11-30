@@ -91,10 +91,11 @@ class CiStack(cdk.Stack):
             )
         )
 
-        # Assumed by infra-ci's PR job to post a read-only `cdk diff` against
-        # prod. That job runs the PR branch's own code, so this role gets only
-        # the two calls diff makes against the live stacks, scoped to the stacks
-        # it diffs: prod's and the account-wide CiStack. It deliberately can't
+        # Assumed by the PR jobs that post a read-only `cdk diff`: infra-ci's
+        # (against dev) and release-preview's (release PRs, against prod).
+        # They run the PR branch's own code, so this role gets only the two
+        # calls diff makes against the live stacks, scoped to the stacks they
+        # diff: dev's, prod's and the account-wide CiStack. It deliberately can't
         # assume the CDK lookup role. That role carries `ReadOnlyAccess`
         # (`dynamodb:Scan`, `s3:GetObject`), and the app makes no context
         # lookups that would need it.
@@ -104,7 +105,7 @@ class CiStack(cdk.Stack):
             role_name="OpenNewsletter-GithubDiff",
             description=(
                 "Assumed by GitHub Actions on pull requests for a read-only "
-                "cdk diff against prod; cannot deploy anything."
+                "cdk diff against dev or prod; cannot deploy anything."
             ),
             max_session_duration=cdk.Duration.hours(1),
             assumed_by=iam.OpenIdConnectPrincipal(
@@ -128,7 +129,7 @@ class CiStack(cdk.Stack):
                         resource="stack",
                         resource_name=name,
                     )
-                    for name in ("*-prod/*", f"{self.stack_name}/*")
+                    for name in ("*-dev/*", "*-prod/*", f"{self.stack_name}/*")
                 ],
             )
         )

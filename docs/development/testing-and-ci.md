@@ -123,11 +123,11 @@ Time fast-forwarding uses the dev-only tick routes ([`api.md` §11a](../design/a
 
 ## 6. GitHub Actions workflows
 
-Six workflows, each with a header comment explaining it. Every `uses:` is pinned to a full commit SHA with a `# vX.Y.Z` comment, and `.github/dependabot.yml` bumps them in one weekly PR. Node comes from `.nvmrc` everywhere. Deploy-shaped steps stay off until repo variables enable them, so `main` is green without AWS. The variable and secret list is in [`.github/workflows/README.md`](../../.github/workflows/README.md).
+Seven workflows, each with a header comment explaining it. Every `uses:` is pinned to a full commit SHA with a `# vX.Y.Z` comment, and `.github/dependabot.yml` bumps them in one weekly PR. Node comes from `.nvmrc` everywhere. Deploy-shaped steps stay off until repo variables enable them, so `main` is green without AWS. The variable and secret list is in [`.github/workflows/README.md`](../../.github/workflows/README.md).
 
 OIDC roles live in `CiStack` (`infra/opennewsletter/ci_stack.py`):
 - **`GithubDeployRole`** trusts `ref:refs/heads/main` (the dev deploy) and `environment:production` (the prod deploy), and may only assume the CDK bootstrap roles.
-- **`GithubDiffRole`** trusts pull requests and assumes **no** bootstrap role: the PR job runs the branch's own code, and the bootstrap lookup role's `ReadOnlyAccess` could scan the table and read private media. It gets only `DescribeStacks`/`GetTemplate` on the prod stacks and `CiStack`, and `cdk diff` runs with `--no-change-set`.
+- **`GithubDiffRole`** trusts pull requests and assumes **no** bootstrap role: the PR job runs the branch's own code, and the bootstrap lookup role's `ReadOnlyAccess` could scan the table and read private media. It gets only `DescribeStacks`/`GetTemplate` on the dev and prod stacks and `CiStack`, and `cdk diff` runs with `--no-change-set`.
 
 ### 6.1 `frontend-ci.yml`
 
@@ -139,11 +139,16 @@ PRs and pushes touching `backend/**`: fmt, clippy, `cargo deny`, `cargo test --w
 
 ### 6.3 `infra-ci.yml`
 
-PRs and pushes touching `infra/**` or `scripts/**`: ruff, mypy and pytest over both `infra/` and `scripts/`, then `cdk synth` dev + prod. It installs `scripts/requirements.txt` as well as `infra/requirements.txt`, because mypy needs boto3 and py-vapid installed to check the scripts. On PRs, when `vars.AWS_DIFF_ROLE_ARN` is set, `cdk diff --context env=prod --no-change-set` is posted as a comment, using the same prod config variables as the deploy.
+PRs and pushes touching `infra/**` or `scripts/**`: ruff, mypy and pytest over both `infra/` and `scripts/`, then `cdk synth` dev + prod. It installs `scripts/requirements.txt` as well as `infra/requirements.txt`, because mypy needs boto3 and py-vapid installed to check the scripts. On PRs, when `vars.AWS_DIFF_ROLE_ARN` is set, `cdk diff --context env=dev --no-change-set` is posted as a comment, using the same `DEV_` config variables as the dev deploy. Release PRs (base `release`) skip it and get a prod diff from `release-preview.yml` instead (§6.4). `scripts/cdk_diff_comment.sh` runs both diffs and puts the output in a collapsed code block.
 
-### 6.4 `deploy.yml` and `release.yml` — dev auto-deploy, prod on release
+### 6.4 `deploy.yml`, `release-preview.yml` and `release.yml` — dev auto-deploy, prod on a release PR
 
-`deploy.yml` deploys dev on every push to `main`. `release.yml` deploys prod on every push to the `release` branch, and that push is the manual gate: `git push origin main:release`. The tip of `release` is what's in prod. Both workflows run only when `vars.DEPLOY_ENABLED == 'true'`.
+`deploy.yml` deploys dev on every push to `main`. `release.yml` deploys prod on every push to the `release` branch. The manual gate is a release PR from `main` into `release`, merged by the owner with a **merge commit** (not squash or rebase). A direct `git push origin main:release` also works: the first release creates the branch this way, and it's the break-glass path. The tip of `release` is what's in prod.
+
+**Release PR** (`release-preview.yml`, on PRs into `release`, all paths):
+1. Refuse a head that isn't this repo's `main`.
+2. When `vars.AWS_DIFF_ROLE_ARN` is set, post `cdk diff --context env=prod --no-change-set` as a sticky comment, using the prod config variables. It re-runs as `main` moves, since the PR follows `main`.
+3. Fail unless `deploy.yml`'s dev deploy of the head commit succeeded, or warn while it's still running. Both workflows run only when `vars.DEPLOY_ENABLED == 'true'`.
 
 **Config.** Unprefixed repo variables (`ROOT_DOMAIN`, `APP_SECRET_ARN`, `BOOTSTRAP_ADMIN_EMAIL`, …) are prod's; the dev job maps `DEV_*` variables onto the same names, so dev can never pick up a prod value. `ALARM_EMAIL` is shared (`CiStack` is account-wide). Each job fails fast on an empty app-secret ARN.
 
@@ -155,7 +160,7 @@ PRs and pushes touching `infra/**` or `scripts/**`: ruff, mypy and pytest over b
 3. `scripts/write_frontend_env.py --env dev --strict` writes `frontend/.env.dev` from those outputs, failing on any empty value. `npm run build -- --mode dev`, with `VITE_REDIRECT_URI` set to `https://$DEV_ROOT_DOMAIN/auth/callback`; add `CNAME` (`DEV_ROOT_DOMAIN`) and `404.html`; push `dist/` to this repo's `gh-pages`, which GitHub Pages serves as the dev site.
 
 **Prod job** (`release.yml`; `environment: production`):
-1. Refuse a SHA that isn't on `main`. Find `deploy.yml`'s run for the same SHA, wait for its dev job if it's still running, and refuse unless it succeeded. Prod only gets what dev ran first.
+1. Resolve the `main` commit being released. A pushed `main` commit is used as is. A release PR's merge commit resolves to its second parent, which must be on `main` and have the identical tree. Anything else, such as a squash merge, is refused. Then find `deploy.yml`'s run for that commit, wait for its dev job if it's still running, and refuse unless it succeeded. Prod only gets what dev ran first.
 2. Check the prod variables, `PROD_PAGES_REPO` and the `PROD_PAGES_DEPLOY_KEY` secret, before deploying anything.
 3. Download that dev run's Lambda artifact, so prod runs exactly what ran in dev. A commit whose artifact has expired (30 days) can't be released.
 4. `cdk deploy --context env=prod '*-prod' --require-approval never --concurrency 4`: every prod stack, but not `CiStack`, which only the dev job deploys.
@@ -163,7 +168,7 @@ PRs and pushes touching `infra/**` or `scripts/**`: ruff, mypy and pytest over b
 
 **Concurrency.** Each workflow has its own group (`deploy-dev`, `deploy-prod`) that queues rather than cancels, so a deploy is never stopped mid-update and a dev deploy never waits on prod. The two can run side by side because they deploy disjoint stacks.
 
-**Rolling back.** `release` can't be rewound. Revert the change on `main`, let dev deploy it, then push `release` again.
+**Rolling back.** `release` can't be rewound. Revert the change on `main`, let dev deploy it, then open and merge a release PR again.
 
 Backend and frontend always deploy together from one SHA, backend first. That makes the **expand → contract** rule ([`coding-standards.md` §8](coding-standards.md#8-pre-flight-checklist-for-any-code-writing-task)) load-bearing: an installed PWA runs its previous frontend until its service worker updates, so a route or field is removed only after the frontend that stopped using it has shipped. The SW activates new versions promptly (`activatePromptly`: `skipWaiting` + `clients.claim()`, not `autoUpdate`, which reloads open pages; [`frontend.md` §5.2](../design/frontend.md#52-service-worker--caching-strategy)).
 
@@ -222,4 +227,4 @@ Never change an existing key shape in place: add a new attribute or key, dual-wr
 
 ## 13. Manual smoke runbook
 
-[`docs/operations/smoke-test.md`](../operations/smoke-test.md), parameterised by `ENV=dev|prod`. Run it on dev before pushing `release`, and on prod after the release deploys. Prod has no dev tick routes, so commenting and reacting can only be smoke-tested there on an edition that is already published.
+[`docs/operations/smoke-test.md`](../operations/smoke-test.md), parameterised by `ENV=dev|prod`. Run it on dev before merging the release PR, and on prod after the release deploys. Prod has no dev tick routes, so commenting and reacting can only be smoke-tested there on an edition that is already published.

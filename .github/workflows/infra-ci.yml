@@ -5,7 +5,8 @@
 # credentials needed — Lambda assets fall back to a stub when
 # backend/target/lambda/*/bootstrap is missing, see lambda_assets.py). On a
 # pull request, and only once the repo variable AWS_DIFF_ROLE_ARN is set, a
-# second job also posts a read-only `cdk diff` against prod as a PR comment.
+# second job also posts a read-only `cdk diff` against dev as a PR comment
+# (release PRs get a prod diff from release-preview.yml instead).
 name: infra-ci
 
 on:
@@ -69,26 +70,27 @@ jobs:
 
   diff:
     needs: ci
-    if: github.event_name == 'pull_request' && vars.AWS_DIFF_ROLE_ARN != ''
+    # Release PRs (base `release`) get a prod diff from release-preview.yml
+    # instead.
+    if: >-
+      github.event_name == 'pull_request' && github.base_ref != 'release'
+      && vars.AWS_DIFF_ROLE_ARN != ''
     runs-on: ubuntu-latest
     permissions:
       id-token: write
       contents: read
       pull-requests: write
-    # Same EnvConfig inputs as release.yml's prod job (the unprefixed repo
-    # variables are prod's). Without them config.py falls back to
-    # placeholder domains/ARNs and every diff shows prod's real values being
-    # replaced. If prod's values live as `production` environment variables
-    # instead, mirror them at repo level too: this job has no environment,
-    # since `production` only admits the `release` branch.
+    # Diffs against dev, the deployment this repo's `main` keeps current. Same
+    # EnvConfig inputs as deploy.yml's dev job (dev's values are the
+    # DEV_-prefixed repo variables). Without them config.py falls back to its
+    # defaults and every diff shows dev's real values being replaced.
     env:
-      ROOT_DOMAIN: ${{ vars.ROOT_DOMAIN }}
-      API_DOMAIN: ${{ vars.API_DOMAIN }}
-      HOSTED_ZONE_ID: ${{ vars.HOSTED_ZONE_ID }}
-      HOSTED_ZONE_NAME: ${{ vars.HOSTED_ZONE_NAME }}
-      COGNITO_DOMAIN_PREFIX: ${{ vars.COGNITO_DOMAIN_PREFIX }}
-      APP_SECRET_ARN: ${{ vars.APP_SECRET_ARN }}
-      BOOTSTRAP_ADMIN_EMAIL: ${{ vars.BOOTSTRAP_ADMIN_EMAIL }}
+      ROOT_DOMAIN: ${{ vars.DEV_ROOT_DOMAIN }}
+      API_DOMAIN: ${{ vars.DEV_API_DOMAIN }}
+      HOSTED_ZONE_ID: ${{ vars.DEV_HOSTED_ZONE_ID }}
+      HOSTED_ZONE_NAME: ${{ vars.DEV_HOSTED_ZONE_NAME }}
+      COGNITO_DOMAIN_PREFIX: ${{ vars.DEV_COGNITO_DOMAIN_PREFIX }}
+      APP_SECRET_ARN: ${{ vars.DEV_APP_SECRET_ARN }}
       ALARM_EMAIL: ${{ vars.ALARM_EMAIL }}
       GITHUB_REPO: ${{ github.repository }}
     defaults:
@@ -113,16 +115,13 @@ jobs:
           aws-region: us-east-1
 
       # The diff role can only read stack templates (ci_stack.py): this job
-      # runs the PR branch's code, so it gets no bootstrap role. No change set,
-      # since creating one needs the deploy role. CDK notes it couldn't assume
-      # the lookup role and falls back to these credentials; that's expected.
-      - name: cdk diff against prod
-        run: |
-          npx aws-cdk@2 diff --context env=prod --no-change-set > diff_output.txt 2>&1 || true
-          # Keep the PR comment body well under GitHub's limit.
-          head -c 60000 diff_output.txt > diff_output.truncated.txt
+      # runs the PR branch's code, so it gets no bootstrap role. CDK notes it
+      # couldn't assume the lookup role and falls back to these credentials;
+      # that's expected.
+      - name: cdk diff against dev
+        run: ../scripts/cdk_diff_comment.sh dev diff_comment.md
 
       - uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
         with:
-          header: cdk-diff-prod
-          path: infra/diff_output.truncated.txt
+          header: cdk-diff-dev
+          path: infra/diff_comment.md
