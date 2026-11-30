@@ -105,6 +105,7 @@ Standing rules learned the hard way:
 - **Crate template:** new Lambda crates copy the layout of `lambda-questions` / `lambda-responses`: `lib.rs`, `router.rs`, `handlers.rs`, `state.rs`, `validation.rs`, and DynamoDB Local tests under `tests/`. The binary is named `<name>-api`. Wire it in `infra/opennewsletter/api_stack.py` and add a `FUNCTION_<binary>` entry to the `Makefile`.
 - **Timestamps:** every instant is a `domain::Timestamp`, which writes RFC 3339 UTC with milliseconds (`2026-11-15T10:40:13.123Z`). A timestamp in a key attribute goes through `persistence::keys::key_timestamp`, which writes whole seconds ([`data-model.md` §1](docs/design/data-model.md#1-table-shape-recap)).
 - **Test group IDs:** integration tests use unique group IDs, because the membership cache is process-wide.
+- **PR screenshots:** upload them to the `pr-media` pre-release as `pr<N>-<name>` and embed the release download URL ([`coding-standards.md` §6.3](docs/development/coding-standards.md#63-prs)). Don't push them to a branch.
 - **Spec gaps:** when you fill a gap in the spec, record the decision in the owning design page under `docs/` and in the PR description. Standing owner decisions also go in [`docs/decisions.md`](docs/decisions.md).
 
 ## Delegating to parallel agents
