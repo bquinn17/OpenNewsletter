@@ -560,9 +560,9 @@ fn classify_vote_tx_error<R: std::fmt::Debug, const N: usize>(
 
 // `questionsPerCycle` is capped at `MAX_QUESTIONS_PER_CYCLE` (20), so a
 // promotion transaction (locked-question puts + at most one `MemberStats`
-// update per distinct non-anonymous suggester + 1 status-flip update) never
-// comes close to TransactWriteItems' 100-item limit: at most
-// 2 * MAX_QUESTIONS_PER_CYCLE + 1 = 41 items. If that config bound ever grows
+// update per distinct non-anonymous suggester + 1 standing-question put + 1
+// status-flip update) never comes close to TransactWriteItems' 100-item
+// limit: at most 2 * MAX_QUESTIONS_PER_CYCLE + 2 = 42 items. If that config bound ever grows
 // past this, `promote_candidates_tx`'s own item-count guard below still
 // catches it at runtime — this assertion just makes the invariant visible at
 // compile time.

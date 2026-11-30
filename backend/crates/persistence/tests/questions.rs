@@ -372,7 +372,7 @@ async fn delete_vote_if_present_releases_the_voters_slot() {
         .unwrap();
 }
 
-/// The standing question (`docs/design/lifecycle.md` §5.2) has no submitter,
+/// The standing question (`docs/design/lifecycle.md` §14) has no submitter,
 /// so it must never bump anyone's `MemberStats.questions_asked`, unlike a
 /// promoted candidate.
 #[tokio::test]

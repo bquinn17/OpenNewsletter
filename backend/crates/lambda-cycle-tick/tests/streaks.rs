@@ -53,7 +53,7 @@ async fn an_answered_member_extends_the_streak_and_raises_the_longest() {
 async fn a_standing_only_edition_still_extends_the_streak() {
     // A cycle whose only locked question is the standing question (no
     // candidates were promoted) is still answerable, and settlement treats
-    // it like any other edition (`docs/design/lifecycle.md` §5.2, §5.3).
+    // it like any other edition (`docs/design/lifecycle.md` §14, §5.3).
     const STANDING_Q: &str = "q-standing";
     let (_c, repo) = common::make_test_repo().await;
     let nl = common::seed_open_cycle(&repo, "g-streak-standing-only", &[STANDING_Q]).await;

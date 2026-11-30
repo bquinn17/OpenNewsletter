@@ -212,7 +212,7 @@ pub struct CandidateQuestion {
 impl CandidateQuestion {
     /// The order candidates promote in, and the order `sort=top` lists them:
     /// `vote_count` DESC, then `submitted_at` ASC (the older suggestion wins a
-    /// tie), then `question_id` ASC (`docs/design/lifecycle.md` §14).
+    /// tie), then `question_id` ASC (`docs/design/lifecycle.md` §5.2).
     pub fn promotion_order(a: &Self, b: &Self) -> Ordering {
         b.vote_count
             .cmp(&a.vote_count)

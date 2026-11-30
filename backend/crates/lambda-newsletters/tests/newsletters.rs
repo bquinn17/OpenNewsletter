@@ -259,7 +259,7 @@ async fn open_detail_shows_only_the_callers_own_draft() {
     }
 }
 
-/// The standing question (`docs/design/lifecycle.md` §5.2) always has a null
+/// The standing question (`docs/design/lifecycle.md` §14) always has a null
 /// `askedBy` and `isAnonymous: false`, whatever its `submittedBy`, and is
 /// distinguished from a promoted candidate only by `isStanding`.
 #[tokio::test]
