@@ -108,7 +108,7 @@ OpenNewsletter/
 │   ├── design/                     # how each subsystem works
 │   ├── development/                # setup, testing and CI, coding standards
 │   └── operations/                 # runbook, operator setup, smoke test
-├── plans/                          # project tracking: PROGRESS.md, build order, archive/
+├── plans/                          # archive/ only: archived plans
 ├── Makefile                        # dev-stack shortcuts (docs/development/environments.md §8)
 │
 ├── .github/workflows/
@@ -180,6 +180,6 @@ CDK reads `--context env=dev|prod` and merges from `infra/opennewsletter/config.
 - **[`operations/`](operations/)** has the operator's one-time setup, the deploy runbook and the post-deploy smoke test.
 - **[`decisions.md`](decisions.md)** records the owner's standing decisions. Pages cite them by ID, e.g. [D8](decisions.md#d8).
 
-Project tracking is kept apart from the docs, in [`plans/`](../plans/): [`PROGRESS.md`](../plans/PROGRESS.md) has current status and blockers, [`build-order.md`](../plans/build-order.md) has the milestones and their done-when gates, and [`archive/`](../plans/archive/) has the milestone history and the [original spec](../plans/archive/original-spec.md). Designs that are kept but not scheduled are GitHub issues labelled [`future idea`](https://github.com/bquinn17/OpenNewsletter/issues?q=is%3Aissue+label%3A%22future+idea%22).
+Project tracking is kept out of the repo, in [GitHub issues](https://github.com/bquinn17/OpenNewsletter/issues): the next release, blockers, dev gates, owner questions and known gaps are open issues, and git plus the closed issues are the history. [`plans/archive/`](../plans/archive/) keeps archived plans: the M0–M14 build order, past reviews and the [original spec](../plans/archive/original-spec.md). Designs that are kept but not scheduled are GitHub issues labelled [`future idea`](https://github.com/bquinn17/OpenNewsletter/issues?q=is%3Aissue+label%3A%22future+idea%22).
 
 **Section numbers are stable.** Code comments cite design sections by number, e.g. `docs/design/lifecycle.md` §5.3, and cross-references between pages look like [`lifecycle.md` §5.3](design/lifecycle.md#53-publishnl). When editing a page, reword headings freely but never renumber them; new sections go at the end.

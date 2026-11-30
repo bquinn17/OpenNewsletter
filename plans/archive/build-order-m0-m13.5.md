@@ -1,6 +1,6 @@
 # Build order, M0–M13.5 (archived)
 
-The full milestone definitions (goal, deliverables, done-when gate) for M0–M13.5, moved verbatim out of [`plans/build-order.md`](../build-order.md) on 2026-10-11 once all of them were code-complete. The live file keeps a one-row summary and the done-when gate for each, because the deploy-shaped gates are still pending. What each milestone actually landed is in [`progress-log.md`](progress-log.md).
+The full milestone definitions (goal, deliverables, done-when gate) for M0–M13.5, moved verbatim out of [`plans/build-order.md`](build-order.md) (since archived too) on 2026-10-11 once all of them were code-complete. The live file keeps a one-row summary and the done-when gate for each, because the deploy-shaped gates are still pending. What each milestone actually landed is in its closed [`milestone`](https://github.com/bquinn17/OpenNewsletter/issues?q=is%3Aissue+label%3A%22milestone%22) issue.
 
 *Paths updated 2026-10-12: the numbered plan docs moved to [`docs/`](../../docs/README.md) under descriptive names (e.g. `plans/06-newsletter-lifecycle.md` is now [`docs/design/lifecycle.md`](../../docs/design/lifecycle.md)), and the links below were rewritten to match. Section numbers are unchanged, so every § reference still points at the same content. The text is otherwise as written.*
 

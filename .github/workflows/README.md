@@ -125,11 +125,11 @@ therefore never silently pick up a prod value. An unset variable reaches
 `GITHUB_REPO` (the `owner/repo` that CiStack's OIDC trust matches) is set
 from `github.repository` inside the workflows, so it needs no variable.
 
-You can also set prod's values as **`production` environment variables**
-under the same names; they override the repo-level ones for
-`release.yml`. `infra-ci`'s diff job runs without an environment, though,
-since `production` only admits `release`. It therefore only sees repo-level
-values, so keep those in sync if you go this way.
+Keep prod's values at repo level only; the `production` environment holds
+no variables. An environment variable with the same name overrides the
+repo-level one for `release.yml`, but `infra-ci`'s diff job runs without an
+environment (`production` only admits `release`), so it only sees the
+repo-level value, and a stale override would go unnoticed until a release.
 
 ## Secrets
 

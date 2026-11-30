@@ -483,7 +483,7 @@ cd frontend && npm run dev      # http://localhost:5173, VITE_USE_MOCKS=true
 
 These are how the current build behaves. Don't log them as failures unless you think the behaviour itself should change.
 
-- **A poll pick can't be cleared**, so any poll pick auto-publishes at close ([`frontend.md` §7.3](../design/frontend.md#73-respondpage-ggncrespondq); open question in [`PROGRESS.md`](../../plans/PROGRESS.md)).
+- **A poll pick can't be cleared**, so any poll pick auto-publishes at close ([`frontend.md` §7.3](../design/frontend.md#73-respondpage-ggncrespondq); [#66](https://github.com/bquinn17/OpenNewsletter/issues/66)).
 - **No UI to delete a candidate question or to create a group.** Groups come from `scripts/bootstrap_admin.py`.
 - **The header avatar** shows an initial taken from the sign-in token. It doesn't show the profile photo or colour, or a display name changed in Settings.
 - **An untouched question** shows "Saved just now" (or "Saved {time} ago") in the badge before you've typed anything.

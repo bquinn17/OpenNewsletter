@@ -83,27 +83,28 @@ IaC: AWS CDK in Python.
 
 Group, Member, Cycle/Newsletter, Candidate question, Locked question, Response/Answer, Comment, Reaction, Invite, Push subscription, Leaderboard. Definitions in [`docs/overview.md` §5](docs/overview.md#5-glossary-use-these-terms-exactly).
 
-## Build order
-
-[`plans/build-order.md`](plans/build-order.md) is the milestone sequence an executor should follow. Each milestone names the docs to consult and the done-when gate.
-
 ## Picking up work
 
-**Start with [`plans/PROGRESS.md`](plans/PROGRESS.md).** It's kept short and records:
-- which milestone is next
-- active blockers and next steps
-- known gaps carried forward
+Work is tracked in [GitHub issues](https://github.com/bquinn17/OpenNewsletter/issues), not in repo files. **Start with the open issues** (`gh issue list`; filter with `--label`):
+- the [`v1 release`](https://github.com/bquinn17/OpenNewsletter/milestone/1) GitHub milestone holds what the next release needs; its tracking issue lists the checks before, during and after it, with the blockers as sub-issues
+- priority labels order the work: `P0` is needed for the release, `P1` comes alongside or soon after it, `P2` is later. Work P0 first; give every new issue a priority
+- `blocker` blocks the next release; `dev gate` is a milestone gate still to check against dev; `operator task` is owner-only work (accounts, secrets, deploys, DNS); `owner question` needs the owner's call; `known gap` is a known shortfall in what's built; `future idea` is designed but not scheduled
 
 Standing owner decisions (D1–D12 and later), with their reasoning, are in [`docs/decisions.md`](docs/decisions.md).
 
-What each finished milestone landed, including the bugs found and per-milestone decisions, is in [`plans/archive/progress-log.md`](plans/archive/progress-log.md). Read it only when you need the history. Update both at the end of every milestone; PROGRESS.md's last section says how.
+Git and the issues are the project's log. Closed `milestone` issues record what M0–M13.5 landed, the bugs found in review and the decisions taken; later work is recorded in its merged PR and the issue it closed. [`plans/archive/`](plans/archive/) holds archived plans (the original spec, the M0–M14 build order, past reviews); read them only for history.
+
+When work finishes:
+- the PR names the issue it closes (`Closes #N`) and records what landed, the bugs found in review and the decisions taken
+- a new blocker, gap or follow-up found along the way becomes a new labelled issue, not a note in a file
+- don't keep status, "what landed" or test counts in the repo
 
 Standing rules learned the hard way:
 - **API contract changes:** every new or changed route updates [`shared/openapi.yaml`](shared/openapi.yaml) and `ROUTE_TABLE` in `backend/crates/domain/tests/openapi_contract.rs` in the same change. Then re-run `scripts/codegen_types.sh` to regenerate `frontend/src/types/api.ts`. Changes are **expand → contract**: the backend must keep serving the previous frontend release (installed PWAs run old code until their service worker updates), so a field or route is removed only in a later release, after the frontend that stops using it has shipped.
 - **Crate template:** new Lambda crates copy the layout of `lambda-questions` / `lambda-responses`: `lib.rs`, `router.rs`, `handlers.rs`, `state.rs`, `validation.rs`, and DynamoDB Local tests under `tests/`. The binary is named `<name>-api`. Wire it in `infra/opennewsletter/api_stack.py` and add a `FUNCTION_<binary>` entry to the `Makefile`.
 - **Timestamps:** every instant is a `domain::Timestamp`, which writes RFC 3339 UTC with milliseconds (`2026-11-15T10:40:13.123Z`). A timestamp in a key attribute goes through `persistence::keys::key_timestamp`, which writes whole seconds ([`data-model.md` §1](docs/design/data-model.md#1-table-shape-recap)).
 - **Test group IDs:** integration tests use unique group IDs, because the membership cache is process-wide.
-- **Spec gaps:** when you fill a gap in the spec, record the decision in the owning design page under `docs/` and in that milestone's entry in `plans/archive/progress-log.md`. Standing owner decisions also go in [`docs/decisions.md`](docs/decisions.md).
+- **Spec gaps:** when you fill a gap in the spec, record the decision in the owning design page under `docs/` and in the PR description. Standing owner decisions also go in [`docs/decisions.md`](docs/decisions.md).
 
 ## Delegating to parallel agents
 
@@ -126,7 +127,7 @@ The owner prefers that work be delegated to cheaper sub-agents, running in paral
 4. **Lead verifies; don't take an agent's word for it.**
    - Read the diff of the risky core, such as a transaction or a state transition.
    - Re-run `cargo fmt --check`, clippy with `-D warnings`, the full workspace tests, `pytest infra/tests`, `ruff check`/`ruff format --check` and `cdk synth`, plus the frontend checks above when `frontend/` changed.
-   - Then update PROGRESS.md.
+   - Then update the issues: the PR closes what's done, and follow-ups become new issues.
 
 Commit only when the owner asks.
 

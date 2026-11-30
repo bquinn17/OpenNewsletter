@@ -122,7 +122,7 @@ async fn save_draft_stores_and_returns_the_draft() {
     assert_eq!(ResponseDto::from(stored), saved);
 }
 
-/// Answering the standing question (`docs/design/lifecycle.md` §5.2) is just
+/// Answering the standing question (`docs/design/lifecycle.md` §14) is just
 /// answering a text question — its `submittedBy` is absent, which this route
 /// never consults.
 #[tokio::test]

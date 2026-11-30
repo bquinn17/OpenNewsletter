@@ -1,6 +1,6 @@
 # Operator runbook
 
-Steps an operator runs by hand: deploying dev and prod, bootstrapping the first admin in each, verifying a deploy, wiring up CI/CD, and the day-to-day procedures that follow. [`build-order.md`](../../plans/build-order.md) lists the done-when gate each tagged heading below satisfies (e.g. "M5 gate"); [`operator-setup.md`](operator-setup.md) covers the one-time out-of-band setup (domain, OAuth apps, keys, the combined secret) this page assumes is already done. Treat the `Makefile` and `scripts/` themselves as the source of truth for exact flags — this page explains what each step does and why.
+Steps an operator runs by hand: deploying dev and prod, bootstrapping the first admin in each, verifying a deploy, wiring up CI/CD, and the day-to-day procedures that follow. The archived [`build-order.md`](../../plans/archive/build-order.md) lists the done-when gate each tagged heading below satisfies (e.g. "M5 gate"), and gates still to check are issues labelled [`dev gate`](https://github.com/bquinn17/OpenNewsletter/issues?q=is%3Aissue+label%3A%22dev+gate%22); [`operator-setup.md`](operator-setup.md) covers the one-time out-of-band setup (domain, OAuth apps, keys, the combined secret) this page assumes is already done. Treat the `Makefile` and `scripts/` themselves as the source of truth for exact flags — this page explains what each step does and why.
 
 ---
 
@@ -70,7 +70,7 @@ ls backend/target/lambda/groups-api/bootstrap   # must exist
 On macOS, install `cargo-lambda` via `brew tap cargo-lambda/cargo-lambda && brew trust cargo-lambda/cargo-lambda && brew install cargo-lambda` instead (Homebrew refuses the tap otherwise).
 
 On Windows/WSL2 (Ubuntu 20.04) this build fails inside `aws-lc-sys` under gcc 9
-(see blocker B6 in [`PROGRESS.md`](../../plans/PROGRESS.md)). `sudo apt install clang` clears it; this
+(see [#53](https://github.com/bquinn17/OpenNewsletter/issues/53)). `sudo apt install clang` clears it; this
 does not affect macOS, which builds with Apple's clang toolchain. See
 [`environments.md` §0](../development/environments.md#0-workstation-setup)
 for full per-OS setup.

@@ -458,6 +458,27 @@ function simplePublishedQuestions(
       ],
       myVoteOptionId: "opt_a",
     },
+    {
+      questionId: `q_${groupId}_archive_mind`,
+      kind: "text",
+      prompt: STANDING_PROMPT,
+      displayOrder: 2,
+      askedBy: null,
+      isAnonymous: false,
+      isStanding: true,
+      answers: [
+        {
+          responseId: `pub_${groupId}_mind`,
+          userId: CALLER_ID,
+          displayName: "Quinn",
+          body: "Mostly just catching up on sleep.",
+          images: [],
+          publishedAt: publishedAtIso,
+          comments: [],
+          reactionGroups: [],
+        },
+      ],
+    },
   ];
 }
 
