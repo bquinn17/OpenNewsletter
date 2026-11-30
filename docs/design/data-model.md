@@ -249,7 +249,7 @@ A candidate that has been promoted into a specific newsletter, or the edition's 
 | `prompt` | string |
 | `poll_options` | array \| null |
 | `display_order` | number (admin-controllable; default = vote rank when promoted) |
-| `submitted_by` | user_id (copied from the candidate at promotion; returned to callers ONLY when `is_anonymous=false`). Absent on the standing question, which nobody asked. |
+| `submitted_by` | user_id (copied from the candidate at promotion; returned to callers ONLY when `is_anonymous=false`). `null` on the standing question, which nobody asked. |
 | `is_anonymous` | boolean (copied from the candidate at promotion; immutable) |
 | `anonymous_votes` | boolean (copied from the candidate at promotion; immutable; `false` on the standing question). Missing reads as `true`, as on the candidate. |
 | `locked_at` | ISO-8601 |

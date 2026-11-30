@@ -67,7 +67,7 @@ async fn ties_go_to_the_older_suggestion_and_zero_vote_candidates_fill_the_rest(
         .unwrap();
     assert_eq!(opened.status, NewsletterStatus::Open);
     // The top 3 promoted, in order, plus the standing question appended last
-    // with a freshly generated id (`docs/design/lifecycle.md` §5.2).
+    // with a freshly generated id (`docs/design/lifecycle.md` §5.2, §14).
     assert_eq!(opened.locked_question_ids.len(), 4);
     assert_eq!(
         &opened.locked_question_ids[..3],
@@ -91,7 +91,7 @@ async fn ties_go_to_the_older_suggestion_and_zero_vote_candidates_fill_the_rest(
 
 /// Even with no candidates suggested at all, the cycle still promotes to
 /// `open` — with exactly the standing question (`docs/design/lifecycle.md`
-/// §5.2, §9).
+/// §5.2, §9, §14).
 #[tokio::test]
 async fn an_empty_candidate_pool_still_promotes_with_just_the_standing_question() {
     let (_c, repo) = common::make_test_repo().await;
