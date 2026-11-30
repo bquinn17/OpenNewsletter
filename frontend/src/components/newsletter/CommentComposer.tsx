@@ -1,4 +1,5 @@
-import { useRef, useState, type ClipboardEvent, type DragEvent } from "react";
+import { X } from "lucide-react";
+import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
 import clsx from "clsx";
 import { apiErrorMessage } from "../../api/client";
 import { useAddComment } from "../../api/mutations";
@@ -6,6 +7,7 @@ import { env } from "../../env";
 import { giphyToken, type GiphyGif } from "../../giphy/giphyClient";
 import { giphyPausedSubtitle, useGiphyCooldown } from "../../state/giphyLimit";
 import { isFileDrag } from "../../utils/dragDrop";
+import { Button } from "../ui/Button";
 import { AttachMenu, type AttachMenuHandle, type AttachMenuItem } from "../responses/AttachMenu";
 import { GiphyPicker } from "../responses/GiphyPicker";
 import {
@@ -20,9 +22,16 @@ type Props = {
   cycleId: string;
   questionId: string;
   responseId: string;
+  onPosted?: () => void;
 };
 
-export function CommentComposer({ groupId, cycleId, questionId, responseId }: Props) {
+/**
+ * Collapsed to a one-line "Add a comment…" button (`docs/design/frontend.md` §7.2). Tapping it
+ * expands a focused textarea with the "+" attach menu for a photo or GIF. Collapses back on a
+ * successful post or Cancel.
+ */
+export function CommentComposer({ groupId, cycleId, questionId, responseId, onPosted }: Props) {
+  const [expanded, setExpanded] = useState(false);
   const [body, setBody] = useState("");
   const [images, setImages] = useState<UploaderImage[]>([]);
   const [gif, setGif] = useState<GiphyGif | null>(null);
@@ -33,9 +42,14 @@ export function CommentComposer({ groupId, cycleId, questionId, responseId }: Pr
   const [uploaderKey, setUploaderKey] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const addComment = useAddComment(groupId, cycleId, questionId);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const uploaderRef = useRef<ImageUploaderHandle>(null);
   const attachMenuRef = useRef<AttachMenuHandle>(null);
   const { rateLimited: giphyRateLimited, retryIn: giphyRetryIn } = useGiphyCooldown();
+
+  useEffect(() => {
+    if (expanded) textareaRef.current?.focus();
+  }, [expanded]);
 
   const readyImage = images.find((img) => img.status === "ready");
   const uploading = images.some((img) => img.status === "uploading" || img.status === "processing");
@@ -46,6 +60,16 @@ export function CommentComposer({ groupId, cycleId, questionId, responseId }: Pr
   const tooLong = withGif.length > MAX_BODY_CHARS;
   const canPost =
     (!!trimmed || !!readyImage || !!gif) && !tooLong && !uploading && !addComment.isPending;
+
+  function collapse() {
+    setExpanded(false);
+    setBody("");
+    setImages([]);
+    setGif(null);
+    setGifPickerOpen(false);
+    setUploaderKey((k) => k + 1);
+    setError(null);
+  }
 
   async function submit() {
     if (!canPost) return;
@@ -58,10 +82,8 @@ export function CommentComposer({ groupId, cycleId, questionId, responseId }: Pr
           ...(readyImage ? { imageMediaId: readyImage.imageId } : {}),
         },
       });
-      setBody("");
-      setImages([]);
-      setGif(null);
-      setUploaderKey((k) => k + 1);
+      collapse();
+      onPosted?.();
     } catch (err) {
       setError(apiErrorMessage(err, "Couldn't post your comment — try again."));
     }
@@ -86,6 +108,18 @@ export function CommentComposer({ groupId, cycleId, questionId, responseId }: Pr
       f.type.startsWith("image/"),
     );
     if (files.length > 0) uploaderRef.current?.acceptFiles(files);
+  }
+
+  if (!expanded) {
+    return (
+      <button
+        type="button"
+        onClick={() => setExpanded(true)}
+        className="mt-2 w-full rounded-2xl border border-line bg-cream px-3 py-2 text-left text-sm text-inkmuted motion-safe:active:scale-[.99]"
+      >
+        Add a comment…
+      </button>
+    );
   }
 
   const imageAtLimit = images.length >= 1;
@@ -122,7 +156,7 @@ export function CommentComposer({ groupId, cycleId, questionId, responseId }: Pr
       onDrop={handleDrop}
     >
       {dragOver && (
-        <div className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-grape/10 text-sm font-semibold text-grape">
+        <div className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-grape/10 text-sm font-semibold text-grape-ink">
           Drop to attach
         </div>
       )}
@@ -130,16 +164,17 @@ export function CommentComposer({ groupId, cycleId, questionId, responseId }: Pr
         Add a comment
       </label>
       <textarea
+        ref={textareaRef}
         id={`compose-comment-${responseId}`}
         value={body}
         onChange={(e) => setBody(e.target.value.slice(0, MAX_BODY_CHARS))}
         onPaste={handlePaste}
         placeholder="Add a comment…"
         maxLength={MAX_BODY_CHARS}
-        className="min-h-[44px] w-full rounded-2xl border border-line bg-cream px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-coral/30"
+        className="min-h-[44px] w-full rounded-2xl border border-line bg-cream px-3 py-2 text-sm focus:ring-2 focus:ring-coral/30"
       />
       {sentLength > COUNTER_THRESHOLD && (
-        <div className={clsx("text-right text-xs", tooLong ? "text-coral" : "text-inkmuted")}>
+        <div className={clsx("text-right text-xs", tooLong ? "text-danger" : "text-inkmuted")}>
           {sentLength}/{MAX_BODY_CHARS}
           {tooLong && " · too long to post with this GIF"}
         </div>
@@ -169,27 +204,27 @@ export function CommentComposer({ groupId, cycleId, questionId, responseId }: Pr
             type="button"
             onClick={() => setGif(null)}
             aria-label="Remove GIF"
-            className="grid h-6 w-6 place-items-center rounded-full bg-ink text-xs font-bold text-cream"
+            className="grid h-6 w-6 place-items-center rounded-full bg-ink text-cream"
           >
-            ×
+            <X aria-hidden className="h-3.5 w-3.5" />
           </button>
         </div>
       )}
       {error && (
-        <p role="alert" className="text-xs font-semibold text-coral">
+        <p role="alert" className="text-xs font-semibold text-danger">
           {error}
         </p>
       )}
       <div className="flex items-center justify-between gap-2">
         <AttachMenu ref={attachMenuRef} items={attachItems} ariaLabel="Add a photo or GIF" />
-        <button
-          type="button"
-          onClick={() => void submit()}
-          disabled={!canPost}
-          className="rounded-full bg-grape px-4 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          {addComment.isPending ? "Posting…" : "Post"}
-        </button>
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={collapse} className="text-xs font-semibold text-inkmuted">
+            Cancel
+          </button>
+          <Button type="button" size="sm" onClick={() => void submit()} disabled={!canPost}>
+            {addComment.isPending ? "Posting…" : "Post"}
+          </Button>
+        </div>
       </div>
 
       {gifPickerOpen && (

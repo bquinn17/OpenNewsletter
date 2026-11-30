@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { Plus } from "lucide-react";
 import { Avatar } from "../ui/Avatar";
 import { useDismissableMenu } from "../ui/useDismissableMenu";
 import { gradientClasses } from "../../utils/gradient";
@@ -76,9 +77,9 @@ export function GroupSwitcher({ memberships, currentGroupId, onPick }: Props) {
           >
             <span
               aria-hidden
-              className="grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 border-dashed border-line text-xs text-inkmuted"
+              className="grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 border-dashed border-line text-inkmuted"
             >
-              ＋
+              <Plus className="h-3.5 w-3.5" />
             </span>
             <span className="truncate text-sm font-semibold">Join with an invite code</span>
           </Link>

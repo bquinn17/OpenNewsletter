@@ -7,7 +7,7 @@ import {
   GIPHY_PAUSED_REASON,
   useGiphyCooldown,
 } from "../../state/giphyLimit";
-import { prefersReducedMotion } from "../../utils/reducedMotion";
+import { prefersReducedMotion } from "../../utils/motion";
 import { Spinner } from "../ui/Spinner";
 
 type Props = {
@@ -79,7 +79,7 @@ export function GiphyEmbed({ id, alt, variant }: Props) {
     return (
       <PlaceholderCard alt={alt} variant={variant}>
         <p>GIF unavailable offline.</p>
-        <button type="button" onClick={reload} className="mt-1 text-xs font-bold text-grape">
+        <button type="button" onClick={reload} className="mt-1 text-xs font-bold text-grape-ink">
           Retry
         </button>
       </PlaceholderCard>
@@ -90,7 +90,7 @@ export function GiphyEmbed({ id, alt, variant }: Props) {
     return (
       <PlaceholderCard alt={alt} variant={variant}>
         <p>Couldn&apos;t load this GIF.</p>
-        <button type="button" onClick={reload} className="mt-1 text-xs font-bold text-grape">
+        <button type="button" onClick={reload} className="mt-1 text-xs font-bold text-grape-ink">
           Retry
         </button>
       </PlaceholderCard>

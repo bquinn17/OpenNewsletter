@@ -11,7 +11,7 @@ export function GroupMembers({ groupId }: { groupId: string }) {
     return (
       <div className="space-y-2">
         {[0, 1, 2].map((i) => (
-          <div key={i} className="h-16 animate-pulse rounded-3xl border border-line bg-white" />
+          <div key={i} className="skeleton h-16 rounded-3xl border border-line" />
         ))}
       </div>
     );
@@ -20,7 +20,7 @@ export function GroupMembers({ groupId }: { groupId: string }) {
   if (group.isError || !group.data) {
     return (
       <div className="py-6 text-center">
-        <p className="text-sm text-coral">Couldn&apos;t load this group&apos;s members.</p>
+        <p className="text-sm text-danger">Couldn&apos;t load this group&apos;s members.</p>
         <Button className="mt-3" size="sm" variant="soft" onClick={() => void group.refetch()}>
           Try again
         </Button>

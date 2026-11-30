@@ -1,5 +1,6 @@
 import clsx from "clsx";
-import type { ReactNode } from "react";
+import { ArrowLeft } from "lucide-react";
+import { forwardRef, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { phaseStyle, type EditionPhase } from "../../utils/phase";
 
@@ -13,12 +14,16 @@ interface Props {
   phase?: EditionPhase;
 }
 
-export function PageHeader({ eyebrow, title, rightSlot, back, className, phase }: Props) {
+export const PageHeader = forwardRef<HTMLDivElement, Props>(function PageHeader(
+  { eyebrow, title, rightSlot, back, className, phase },
+  ref,
+) {
   const navigate = useNavigate();
   return (
     <div
+      ref={ref}
       className={clsx(
-        "sticky top-0 z-30 border-b border-ink/5 backdrop-blur",
+        "sticky top-[env(safe-area-inset-top)] z-30 border-b border-ink/5 backdrop-blur",
         phase ? phaseStyle(phase).header : "bg-lavender/85",
         className,
       )}
@@ -30,7 +35,7 @@ export function PageHeader({ eyebrow, title, rightSlot, back, className, phase }
             className="grid h-9 w-9 place-items-center rounded-full border border-line bg-white"
             aria-label="Back"
           >
-            ←
+            <ArrowLeft aria-hidden className="h-4 w-4" />
           </button>
         )}
         <div className="min-w-0 flex-1">
@@ -41,4 +46,4 @@ export function PageHeader({ eyebrow, title, rightSlot, back, className, phase }
       </div>
     </div>
   );
-}
+});

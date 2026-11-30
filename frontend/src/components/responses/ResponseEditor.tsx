@@ -220,7 +220,7 @@ export function ResponseEditor({
         onDrop={handleDrop}
       >
         {dragOver && (
-          <div className="absolute inset-0 z-10 flex items-center justify-center rounded-3xl bg-grape/10 text-sm font-semibold text-grape">
+          <div className="absolute inset-0 z-10 flex items-center justify-center rounded-3xl bg-grape/10 text-sm font-semibold text-grape-ink">
             Drop to attach
           </div>
         )}
@@ -259,7 +259,7 @@ export function ResponseEditor({
             onBlur={onBlur}
             onPaste={handlePaste}
             readOnly={readOnly}
-            className="min-h-[200px] w-full resize-none bg-transparent px-4 py-4 text-[15px] leading-relaxed focus:outline-none"
+            className="min-h-[200px] w-full resize-none bg-transparent px-4 py-4 text-[15px] leading-relaxed"
             placeholder="Tell us about it…"
           />
         )}

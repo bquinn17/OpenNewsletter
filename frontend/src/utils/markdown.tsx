@@ -92,6 +92,11 @@ type Props = {
    */
   allowImages?: boolean;
   /**
+   * `"preview"` (default, 15px — the respond-page editor's Preview pane) or `"reading"`, the
+   * larger measure-capped typography for published answers (`docs/design/frontend.md` §4.3).
+   */
+  size?: "preview" | "reading";
+  /**
    * How many `giphy:` tokens this body may render inline: 5 for an answer, 1 for a comment
    * (`docs/design/frontend.md` §18.3). The editor enforces the cap when a GIF is picked; this is
    * the renderer's own backstop for a hand-typed or legacy body.
@@ -115,7 +120,7 @@ const ImageRenderingContext = createContext<ImageRendering>({
 
 function MarkdownLink({ href, children }: ComponentProps<"a">) {
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="text-grape underline">
+    <a href={href} target="_blank" rel="noopener noreferrer" className="text-grape-ink underline">
       {children}
     </a>
   );
@@ -138,7 +143,7 @@ function MarkdownImg({ src, alt }: ComponentProps<"img">) {
   // its host, so it degrades to a link.
   if (!src.startsWith("image:")) {
     return (
-      <a href={src} target="_blank" rel="noopener noreferrer" className="text-grape underline">
+      <a href={src} target="_blank" rel="noopener noreferrer" className="text-grape-ink underline">
         {alt || src}
       </a>
     );
@@ -157,7 +162,8 @@ function MarkdownImg({ src, alt }: ComponentProps<"img">) {
   }
   return (
     <MediaImage
-      src={image.thumbUrl ?? image.displayUrl}
+      src={image.displayUrl}
+      thumbSrc={image.thumbUrl}
       alt={alt ?? ""}
       {...thumbSize(image.width, image.height)}
       className="rounded-xl"
@@ -183,6 +189,7 @@ export function MarkdownBody({
   images,
   className,
   allowImages = true,
+  size = "preview",
   maxGiphy = 5,
   giphyVariant = "answer",
 }: Props) {
@@ -197,7 +204,13 @@ export function MarkdownBody({
   const cappedBody = useMemo(() => capGiphyTokens(body, maxGiphy), [body, maxGiphy]);
 
   return (
-    <div className={clsx("prose prose-sm max-w-none text-[15px] leading-relaxed", className)}>
+    <div
+      className={clsx(
+        "markdown-preview",
+        size === "reading" ? "markdown-reading" : "text-[15px] leading-relaxed",
+        className,
+      )}
+    >
       <ImageRenderingContext.Provider value={rendering}>
         <ReactMarkdown
           remarkPlugins={[remarkGfm]}

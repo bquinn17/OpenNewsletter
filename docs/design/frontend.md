@@ -66,15 +66,17 @@ frontend/
 │   ├── csp/                          # build-only CSP <meta> plugin (§12.1)
 │   ├── giphy/                        # giphyClient, mockGiphy, GiphyLookupProvider (§18)
 │   ├── components/
-│   │   ├── ui/                       # Avatar, Button, ConfettiBurst, MediaImage, ConfirmDialog, Pill, Spinner, TabBar,
-│   │   │                             # Toast, useDismissableMenu
+│   │   ├── ui/                       # Avatar, Button, ConfettiBurst, Lightbox, MediaImage, ConfirmDialog,
+│   │   │                             # Pill, Spinner, TabBar, Toast, useDismissableMenu
 │   │   ├── layout/                   # AppShell, GroupSwitcher, PageHeader, PageErrorState
 │   │   ├── auth/                     # ProviderButtons, ProviderLogos, SignUpSteps
-│   │   ├── home/                     # GroupEditions, EditionRow, Landing
+│   │   ├── home/                     # GroupEditions, EditionRow, OpenEditionHero, Landing
 │   │   ├── leaderboard/              # GroupLeaderboard (Home's Leaderboard tab), buildBoards
 │   │   ├── members/                  # GroupMembers (Home's Members tab), MemberSummary
 │   │   ├── join/JoinForm.tsx
-│   │   ├── newsletter/               # QuestionPrompt, AnswerCard, AskedBy, PollWidget, ImageGallery,
+│   │   ├── newsletter/               # QuestionProgress, PublishedQuestion, OpenQuestionRow,
+│   │   │                             # CompletionCelebration, QuestionPrompt, AnswerCard, AskedBy,
+│   │   │                             # PollWidget (+ PollVoters), ImageGallery,
 │   │   │                             # CommentList (+ CommentRow, CommentComposer), ReactionBar,
 │   │   │                             # EmojiPickerPopover, GiphyEmbed
 │   │   ├── candidates/               # CandidateList, CandidateCard, SuggestQuestionForm
@@ -105,10 +107,10 @@ frontend/
 │   │   ├── celebration.ts            # Zustand: confetti bursts (§7.8)
 │   │   ├── giphyLimit.ts             # Zustand: the shared GIPHY rate-limit cooldown (§18.4)
 │   │   └── toast.ts
-│   ├── styles/tailwind.css           # Tailwind directives + the small prose ruleset
+│   ├── styles/tailwind.css           # Tailwind directives, color variables (§4.2), the prose ruleset
 │   ├── utils/                        # dates, markdown, media, uploadToS3, emoji, gradient, avatar,
 │   │                                 # avatarColor, inviteUrl, correlation (ULID), retry, platform,
-│   │                                 # userAgent, navigation, permanentDelete, reducedMotion
+│   │                                 # userAgent, navigation, permanentDelete, motion
 │   ├── test/                         # setup.ts (Vitest setup), virtualPwaRegisterMock.ts (stand-in for
 │   │                                 # vite-plugin-pwa's virtual:pwa-register module in tests);
 │   │                                 # unit tests sit next to their source files
@@ -182,13 +184,33 @@ Tailwind container choice: stick with `max-w-2xl` on large screens. The "middle 
 
 ### 4.2 Theming
 
-The palette is a set of fixed hex colors in `theme.extend.colors` in `tailwind.config.ts`: the neutrals (`cream`, `mist`, `surface`, `line`, `ink`, `inkmuted`), the pastels (`lavender`, `blush`, and the `phase.*` edition tints from `utils/phase.ts`) and the accents (`coral`, `peach`, `grape`, `sky`, `mint`, `sun`). Components use these token classes directly, alongside Tailwind's built-in `white`, such as `bg-white` for cards and the page background set on `body` in `styles/tailwind.css`. There are no CSS variables.
+Colors are CSS variables on `:root` in `styles/tailwind.css`, stored as RGB channels (`--coral: 255 90 107`). `tailwind.config.ts` reads each one as `rgb(var(--coral) / <alpha-value>)`, so opacity modifiers such as `bg-coral/10` still work. The tokens are:
+- **Neutrals:** `cream`, `mist`, `surface`, `line`, `ink`, `inkmuted`.
+- **Pastels:** `lavender`, `blush`, and the `phase.*` edition tints from `utils/phase.ts`.
+- **Accents:** `coral`, `peach`, `grape`, `sky`, `mint`, `sun`, and `danger`.
+- **Text shades:** `coral-ink`, `grape-ink`, `mint-ink`, `sky-ink` and `sun-ink`.
 
-The app has a light theme only. Nothing responds to `prefers-color-scheme`, and there are no `dark:` styles. A dark mode with a user toggle is in issue [#43](https://github.com/bquinn17/OpenNewsletter/issues/43).
+Components use the token classes directly, alongside Tailwind's built-in `white`.
+
+**Each accent has one meaning:**
+
+| Accent | Means |
+|---|---|
+| coral | the primary action, the open phase, urgency (the countdown) |
+| grape | links, secondary controls, the voting phase, "your pick" |
+| mint | success, published |
+| sun | draft, warning |
+| danger | destructive actions (delete, remove, revoke, leave) and errors |
+
+**Vivid accents are fills; text uses the `-ink` shade.** Coral, grape, mint, sky and sun fail WCAG AA as text on white or on their own tint, so text in an accent color uses its `-ink` shade, which passes on both. The primary `Button` is ink text on a coral fill, and the `danger` variant is white on `danger`. Avatar colors (`utils/avatarColor.ts`), group gradients (`utils/gradient.ts`) and the hero gradients keep bright, saturated fills (mostly the -300 to -500 steps) and put ink text on them. Ink passes 4.5:1 at every point along each gradient, even at 90% opacity. White text would need fills dark enough to look muddy.
+
+The app has a light theme only. Nothing responds to `prefers-color-scheme`, and there are no `dark:` styles. A dark mode with a user toggle is in issue [#43](https://github.com/bquinn17/OpenNewsletter/issues/43); because the colors are variables, it is mostly a matter of redefining them.
 
 ### 4.3 Typography
 
-Fonts: Plus Jakarta Sans and Fraunces from Google Fonts (§12.1). Body 16px, line-height 1.55. Markdown is styled by a small hand-written prose ruleset in `styles/tailwind.css`; `@tailwindcss/typography` isn't used.
+Fonts: Plus Jakarta Sans and Fraunces from Google Fonts (§12.1). Body 16px, line-height 1.55.
+
+Markdown is styled by a small hand-written ruleset, `.markdown-preview` in `styles/tailwind.css`, which `utils/markdown.tsx#MarkdownBody` applies; `@tailwindcss/typography` isn't used. Published answers are set for reading: 17px text, line-height 1.65, a measure capped near 65 characters, coral list markers, and blockquotes as italic Fraunces pull quotes with a grape rule.
 
 ---
 
@@ -306,6 +328,7 @@ See [`auth.md`](auth.md) for the full sequence. The frontend pieces:
 - Signed in with a group, Home is the group page, with no greeting: the header's group switcher names the group, and the page's `<h1>` carries the group name for screen readers only. At the top, below any install prompt (§14.4), is a `TabBar` of **Editions** (the default), **Leaderboard** (§7.9) and **Members**. The tab is the `?tab=` query parameter (`leaderboard` or `members`; missing or unknown means Editions), so a link can open a tab and a reload keeps it. Switching tabs replaces the history entry and stays on the same page, so nothing remounts or refetches `/config`. Each tab fetches only when it's shown, and its loading and error states stay inside the tab.
 - **Members** (`components/members/GroupMembers.tsx`) lists `GET /groups/{g}`'s `members` under an "{N} members" heading, read-only, in the same rows as the admin page's Members tab (§7.7, `MemberSummary`): avatar, name, "(you)" on the caller's row, an **admin** pill, and "{N} editions answered" or "joined {relative} · pending first answer". Role changes and removal stay on the admin page.
 - Renders editions newest first, in labeled sections (empty ones are hidden): **Taking suggestions** (the voting cycle), **Awaiting responses** (the open cycle), **This month's edition** (published, and its month is the current month in the group's timezone, via `utils/dates.ts#isCurrentCycleMonth`), **Past editions** (up to the 3 most recent published editions from earlier months). On a weekly deployment the third section is **This week's edition**: a published edition whose `publishedAt` is within the last 7 days (`utils/dates.ts#isCurrentEdition` covers both cadences; §14a). Open and voting cycles exist at once during the response window ([`lifecycle.md` §5.2](lifecycle.md#52-promote_and_opennl)).
+- The open edition, which has a deadline and needs the member's answers, is a hero card on the group's gradient. It shows progress from `NewsletterSummary.myAnsweredCount` (non-empty answers, any status) of `questionCount`, and a button: "Answer N more →" while questions are unanswered, otherwise one that opens the edition. The voting row shows the votes the member has left (`votesPerUserPerCycle − myVoteCount` from the cached candidates query that `CandidatesPage` also uses). Past editions stay plain rows.
 - Empty state when no memberships: "You haven't joined a group yet. Groups are invite-only: ask an admin of the group for an invite code, then paste it below." with a `<JoinForm/>`. This is where someone lands who signed in without an invite: Cognito still creates their identity ([`auth.md` §3.2](auth.md#32-why-this-is-fine)), but the app has nothing for them until they redeem one. It shows only once `/config` has loaded. Until then Home shows a spinner, and if `/config` fails, or is paused offline, it shows "Couldn't load your groups." with **Try again**, so a member never sees the join form.
 
 ### 7.2 NewsletterPage `/g/:g/n/:c`
@@ -313,14 +336,21 @@ See [`auth.md`](auth.md) for the full sequence. The frontend pieces:
 - `useNewsletter` fetches `GET /groups/{g}/newsletters/{c}`.
 - Renders one of three layouts:
   - `voting` → redirect to `/g/:g/upcoming` (the candidate UI is the right surface for that state)
-  - `open` → list of questions; each row shows: prompt, "your draft" preview if any, status pill (`Not started` / `Draft` / `Published`), CTA → respond. Once the caller has a non-empty draft or answer on every question (`utils/responseProgress.ts#allQuestionsAnswered`), `CompletionCelebration` shows a one-time modal over a confetti burst (`ConfettiBurst`, static under `prefers-reduced-motion`): "You completed the newsletter!", a line that any answer stays editable until the deadline, and **Nice!** to dismiss (Escape too). It shows once per edition per device: the flag `celebrated:{groupId}/{cycleId}` is set in `appStorage` when it opens, and a storage error just means it may show again.
+  - `open` → list of questions; each row shows: prompt, "your draft" preview if any, a status tile (✓ **Answered** for a non-empty draft or answer, ○ **Not started**, the word as screen-reader text), CTA → respond. Once the caller has a non-empty draft or answer on every question (`utils/responseProgress.ts#allQuestionsAnswered`), `CompletionCelebration` shows a one-time modal over the bigger confetti burst (`ConfettiBurst`, hidden under `prefers-reduced-motion`; §19): "You completed the newsletter!", a line that any answer stays editable until the deadline, and **Nice!** to dismiss (Escape too). It shows once per edition per device: the flag `celebrated:{groupId}/{cycleId}` is set in `appStorage` when it opens, and a storage error just means it may show again.
   - `published` → questions list; each question expandable, showing all answers (with images, comments, reactions). Polls show stacked-bar tally with caller's vote highlighted and, unless the poll is anonymous, voter avatars under each bar ([`engagement.md` §4.4](engagement.md#44-pollwidgettsx)).
 - Notes:
-  - Above each prompt, `AskedBy` shows "{name} asked", "Asked anonymously", or "Every edition" for the standing question (`isStanding`, [`lifecycle.md` §14](lifecycle.md#14-the-standing-question)). RespondPage shows the same line.
+  - Above each prompt, `QuestionPrompt` shows one meta line: "Poll" for a poll, then "{name} asked", "asked anonymously", or "Every edition" for the standing question (`isStanding`, [`lifecycle.md` §14](lifecycle.md#14-the-standing-question)), joined with " · ". RespondPage shows the same line.
   - Every date on a group page is rendered in the group's timezone (`useMembership(groupId).timezone` from `/config`, via `utils/dates.ts#formatInZone` / `cycleLabels`), never the viewer's.
   - The published payload carries no `responseOpenAt`, so the month/year label comes from the cycle's `NewsletterSummary` (`useNewsletters`), falling back to `publishedAt`.
-  - Published questions are expanded by default, with a collapse toggle.
+  - Published questions are expanded by default. Each has a chevron toggle that shows "N answers" while collapsed, and the question progress bar ends in a **Collapse all** / **Expand all** toggle.
   - Comments and reactions render in `AnswerCard` via `CommentList`/`ReactionBar`.
+  - Open-edition rows carry one meta line ("Poll · asked anonymously"); the status shows in the row's icon tile.
+- The published layout is built for reading a long edition:
+  - **Page header:** the edition label, "<group> · published <date>" as its eyebrow (monthly; weekly labels are already the publish date), and a trophy button linking to the leaderboard (§7.9).
+  - **Question progress bar:** sticky under the page header, notched into one segment per question. Each segment fills as the reader scrolls through its question (a scroll listener), and all fill at the page's bottom. Tapping a segment jumps to its question. Nothing sits between the header and this bar (no masthead, no answer or reaction counts), so the first answer starts above the fold on a phone.
+  - **Sticky prompts:** each question's prompt stays pinned under the progress bar while its answers scroll by.
+  - **Answers:** each question's answers share one surface, separated by dividers.
+  - **Under each answer:** the reactions already used plus one add button (§9). Comments collapse to a summary row ("💬 3" and small commenter avatars) that expands into the full thread. The composer is a one-line **Add a comment…** button; tapping it expands a textarea and a photo button, and the image dropzone appears only after tapping the photo button.
   - An `archived` cycle (410) shows a friendly "archived" state rather than an error.
 
 ### 7.3 RespondPage `/g/:g/n/:c/respond/:q`
@@ -329,8 +359,9 @@ See [`auth.md`](auth.md) for the full sequence. The frontend pieces:
   - `useResponseEditor` hook manages in-memory `body` and a **debounced PUT** that fires once the user has stopped typing for `autosaveDebounceMs` (default 1500 ms). It also flushes on `blur` and on `visibilitychange → hidden`.
   - Image upload flow detailed in [`media.md` §3](media.md#3-upload-flow-browser--s3). Photos and GIFs both go through the "+" menu (§18); the whole editor (textarea and toolbar) is the drop target, and pasting an image into the textarea attaches it the same way.
 - For poll questions: option list with single-select, **Done** button.
-- Banner showing time-until-deadline (group TZ).
+- The page header reads "Question 2 of 5", with previous and next arrows to the neighbouring questions in `displayOrder`, so a member can move through the edition without returning to the list. The eyebrow is the edition label (plus "Poll" for a poll), and the prompt appears once, on the question card. The header's countdown pill shows time until the deadline (group TZ) and pulses gently in the last 24 hours (§19).
 - **No manual publish** ([decision](../decisions.md#answers-publish-at-close)). Every save sends `publish: false`, and every non-empty answer is published at close ([`engagement.md` §3.6](engagement.md#36-auto-publish-at-close)). **Done** flushes any pending save (a poll waits for its in-flight pick), then goes to the next unanswered question in `displayOrder` after this one, wrapping around (`utils/responseProgress.ts#nextUnansweredQuestionId`), or back to the edition page when none is left. "Answered" means a non-empty draft or answer. Done works on a blank question too; it's disabled while an upload is in flight or a save has stopped on a 4xx (text), or while a pick is saving (poll). There is no separate exit button: the header's back arrow returns to the edition page.
+- A bottom bar holds the save state (a dot and a short label) and **Done**. It's fixed to the bottom of the viewport but constrained to the app's width, and padded by `env(safe-area-inset-bottom)` (§11).
 - An answer that is already `published` (saved by an older release that still published by hand) opens read-only with an "Edit" toggle that reopens the editor (until cycle close).
 - Notes:
   - Image tokens are inserted as `![alt](image:{imageId})` when an upload turns `ready`. Removing an image strips its tokens and drops its ID, then calls `DELETE /uploads/{id}` behind a permanent-delete `ConfirmDialog` ("This permanently deletes the image. It can't be recovered." — [`media.md` §8.0](media.md#80-explicit-deletion)/§9/§11.4), after the draft without it saves.
@@ -478,9 +509,9 @@ The visible dashed drop box is gone. `ImageUploader` (`components/responses/Imag
   - Only `image:{id}` tokens render inline. A remote `![](https://…)` renders as a link, because CSP `img-src` (§12.1) would block it and it would leak readers' IPs to its host.
   - `giphy:{gifId}` tokens render as a `GiphyEmbed` (§18), capped per body (5 in an answer, 1 in a comment) and gated on `GIPHY_ID_RE` (`^[A-Za-z0-9]+$`) rather than `allowImages` — a comment keeps `allowImages={false}` for everything except its one GIF.
   - Raw HTML is never parsed (no `rehype-raw`).
-- Image rendering uses `<picture>` with `<source srcset>` from `displayUrl` and a `thumbUrl` placeholder for blur-up.
+- Inline images in a published answer show the 1200px `displayUrl`, with the 400px `thumbUrl` as a blurred placeholder until it loads. Tapping an image in an answer's gallery or in a comment opens an in-app lightbox (`components/ui/Lightbox.tsx`) that swipes, or takes arrow keys, between that answer's images and closes on Escape, so the installed app never hands an image to a browser tab.
 - Polls render as horizontal stacked bars with percentages; caller's pick gets a ring highlight.
-- Reactions: pill buttons grouped by emoji with counts. Tap toggles. The `+` button opens `EmojiPickerPopover`: a curated 64-emoji grid plus a native text input for anything else (`emoji-picker-element` was tried and dropped — too heavy for the feature).
+- Reactions: pill buttons for the emoji already used, grouped with counts, plus one add button. Tap toggles. The add button opens `EmojiPickerPopover`: a top row of quick picks, then a curated 64-emoji grid, plus a native text input for anything else (`emoji-picker-element` was tried and dropped — too heavy for the feature).
 
 ---
 
@@ -500,9 +531,11 @@ The visible dashed drop box is gone. `ImageUploader` (`components/responses/Imag
 ## 11. Accessibility & UX
 
 - All interactive elements reachable by keyboard.
-- Focus-visible rings via Tailwind `focus-visible:ring-2`.
-- Color contrast: WCAG AA (4.5:1). Not checked automatically — axe is not wired into Playwright.
-- Reduced motion: respect `prefers-reduced-motion` (disable transitions on toasts, etc.).
+- Keyboard focus: a global `:focus-visible` outline in `styles/tailwind.css` (2px `grape-ink`, offset 2px). Inputs don't suppress it with `focus:outline-none`.
+- Color contrast: WCAG AA, 4.5:1 for text and 3:1 for large text and control boundaries, met through the `-ink` text shades (§4.2). Not checked automatically — axe is not wired into Playwright.
+- Reduced motion: a global `prefers-reduced-motion: reduce` rule in `styles/tailwind.css` cuts every animation and transition to near zero, and animations are written as `motion-safe:` utilities. Effects started from script (the Web Animations API, view transitions) check `prefers-reduced-motion` first and skip themselves (§19).
+- Safe areas: `index.html` sets `viewport-fit=cover`, so the sticky header pads by `env(safe-area-inset-top)` and fixed bottom bars by `env(safe-area-inset-bottom)`, keeping them clear of the iOS status bar and home indicator in the installed app.
+- Destructive confirmations (`ConfirmDialog` with `tone="danger"`) focus **Cancel**, so pressing Enter doesn't delete.
 - Form errors announced via `aria-live="polite"` regions.
 - Uploaded images have no caption or alt-text field: the answer or comment text around an image gives its context. An answer image's `alt` comes from its markdown token, which the editor inserts empty (so the image is decorative) unless the member types one ([`media.md` §7](media.md#7-image-references-in-markdown)). A comment image's link reads "Attached image".
 
@@ -648,11 +681,11 @@ Several pieces of display state live entirely in the frontend rather than on the
 - **Edition labels** depend on the deployment's cadence, `GET /config`'s `cycleCadence.frequency` (`api/queries.ts#useCycleCadence`; [`lifecycle.md` §13.4](lifecycle.md#134-labels)). Helper: `utils/dates.ts#editionLabel(edition, timezone, frequency)`. `useCycleCadence` returns `undefined` until `/config` has loaded, and nothing cadence-dependent renders until then: no edition label, no "next month"/"next week" copy, and the settings form keeps its `responseWindowDays` field and Save button disabled, with no maximum applied. There is no client-side default cadence, so a weekly deployment never flashes monthly wording or a 28-day limit. Never accept a server-supplied label. Both forms use the group's `timezone`, which every `/config` membership carries ([`api.md` §2.1](api.md#21-get-config)).
   - **Monthly**: month and year (`"June 2026"`; the date tile reads `JUN` / `2026`), derived from `responseOpenAt` (`utils/dates.ts#cycleLabels`). Copy says "this month's edition" and "next month".
   - **Weekly**: the publication date (`"Nov 15, 2026"`; the tile reads `NOV` / `15`), from `publishedAt` once published and from the scheduled `responseCloseAt` before that. Copy says "this week's edition" and "next week". The Home row drops its "· published …" suffix, which would repeat the title.
+- **Avatar fallback color**: an `Avatar` with no avatar color gets one of the eight avatar color classes, picked by a stable hash of the member's name (`utils/avatarColor.ts`), so a member's initial always sits on the same circle.
 - **Word count** on the respond page footer: derived from the local `body` string. Trivial — no helper needed beyond `body.trim().split(/\s+/).length` (zero when empty).
-- **Reaction total** on the published-edition header: sum of `reactionGroups[].count` across all answers. Inline in `NewsletterPage.tsx`.
 - **"Hype check" banner** — not built; tracked in [#68](https://github.com/bquinn17/OpenNewsletter/issues/68). Would be computed from per-user draft counts in the open-newsletter payload. Sketch: a `utils/hype.ts#hypeFor(myPublishedCount, totalQuestions, daysLeft)` helper would return either a string or `null` (suppress when there's nothing motivating to say).
 - **`helperText` under recurring questions** (Photo Wall / Check It Out) — not built; tracked in [#69](https://github.com/bquinn17/OpenNewsletter/issues/69). Would be a hard-coded map keyed by prompt slug in `utils/recurring.ts`. The API knows nothing about these — they're regular questions that the frontend would recognize by prompt and decorate accordingly. The standing question ("What's on your mind?") is the exception: the API marks it with `isStanding` ([`lifecycle.md` §14](lifecycle.md#14-the-standing-question)), so any helper text for it keys off that flag, not its prompt.
-- **Gradient class** (Tailwind class string, e.g. `bg-gradient-to-br from-violet-500 to-sky-400`): derived from `Group.gradient` / `MembershipSummary.gradient` (a slug like `grape-sky`) via the frontend palette table in `utils/gradient.ts`. The slug is the API contract; the class string is a presentation detail. The allowed slug set is the enum in `shared/openapi.yaml` ([`api.md` §4.3](api.md#43-patch-groupsgroupid)) — the frontend table must cover exactly that set.
+- **Gradient class** (Tailwind class string, e.g. `bg-gradient-to-br from-violet-400 to-sky-400 text-ink`): derived from `Group.gradient` / `MembershipSummary.gradient` (a slug like `grape-sky`) via the frontend palette table in `utils/gradient.ts`. The slug is the API contract; the class string is a presentation detail. The allowed slug set is the enum in `shared/openapi.yaml` ([`api.md` §4.3](api.md#43-patch-groupsgroupid)) — the frontend table must cover exactly that set.
 - **Edition phase color**: derived from `NewsletterSummary.status` / `NewsletterDetailResponse.status` via `utils/phase.ts#phaseStyle`. Voting is grape, open is coral, published is mint. It tints the date tile and phase label on each Home edition row, and the `PageHeader` background on pages inside an edition (upcoming/suggest for voting; the edition and respond pages for open; the edition page for published). Pages outside an edition keep the default lavender header.
 - **`avatarColor` → CSS class**: similar — the slug from `User.avatarColor` maps to a Tailwind class in a small frontend table, covering exactly the eight slugs enumerated in [`api.md` §2.3](api.md#23-patch-me).
 
@@ -707,6 +740,8 @@ Anyone can try the app without an account at `/demo`. The signed-out home screen
 **GIFs make no GIPHY calls either (§18).** `giphy/mockGiphy.ts` answers both the search and the batched "get by ID" call with three fixed fixtures served from `public/demo-media/`: two GIFs downloaded from GIPHY, one of them used twice, each with a PNG of its first frame for reduced motion (sources in that folder's `CREDITS.txt`). The owner chose real GIFs for the demo. GIPHY's terms bar re-hosting its media, which the app itself never does (§18.5). Fixture IDs are alphanumeric like GIPHY's, because the renderer drops any other ID. One seeded published answer carries a `giphy:demoparty` token. The off-site-request check below covers this the same way it covers the sample photos.
 
 **Copied invite links** (`utils/inviteUrl.ts`) are `/demo/join?code=…` in the demo, so they stay in it. `DEMO-JOIN-CODE` is the mock's working code.
+
+---
 
 **Tests.** Unit tests cover the path check, the no-network session (`demo.test.ts`), `AuthProvider` in the demo, the banner and the notifications copy. The Playwright `demo` project ([`testing-and-ci.md` §4.3](../development/testing-and-ci.md#43-playwright-e2e)) runs a non-mock build and checks that a demo session sends nothing off the site except web-font requests and leaves browser storage unchanged. It also checks that the sample photos load, and that an image uploaded to a comment shows the picked file.
 
@@ -780,3 +815,36 @@ The client keeps that to the minimum GIPHY's API needs:
 - **No analytics.** The client never fires the `onload`/`onclick`/`onsent` URLs in GIPHY's responses and never fetches a `random_id`, which would let GIPHY link a poster's device to the devices that view what they posted.
 - **No caching or proxying.** GIPHY's terms forbid both, so results live only in React Query memory and the service worker never stores GIPHY media (§18.5).
 - **Plain labelling.** The "Search GIPHY" placeholder and the "Powered by GIPHY" mark say where a search goes.
+
+---
+
+## 19. Motion
+
+**Loud for accomplishments, quiet for routine actions.** Navigation and typing stay fast. Votes, reactions and finishing the edition get a flourish.
+
+**Foundation.** `tailwind.config.ts` holds the motion tokens:
+- durations: `fast` 120ms, `base` 220ms, `slow` 400ms
+- easings: `spring` `cubic-bezier(.34,1.56,.64,1)` and `smooth` `cubic-bezier(.2,.8,.2,1)`
+- keyframes: `pop-in`, `rise`, `shimmer`, `float-up`, `pulse-soft`, `draw`, plus the older `pop`, `float`, `wiggle` and `confetti`
+
+Buttons, edition rows, candidate cards and interactive pills press down slightly (`active:scale-[.97]`). Loading skeletons shimmer (`.skeleton`).
+
+**Moments:**
+
+| Moment | Effect |
+|---|---|
+| Every question answered | `CompletionCelebration`'s one-time dialog (§7.2), over the bigger `ConfettiBurst` (`state/celebration.ts`, `celebrate({ big: true })`) |
+| Upvote | The vote tile springs and coral sparks burst. On the Top sort, the list reorders smoothly in a view transition. |
+| Reaction | The emoji pops, a copy floats up and fades, and the count bumps |
+| Home → edition | The edition row's date tile morphs into the page header's edition title (a view transition through `<Link viewTransition>` and a shared `view-transition-name`) |
+| Published edition loads | The first 8 answers rise in one after another |
+| Poll results scroll into view | The bars grow from zero, and the winning option gets ✨ |
+| Saving a draft | The save dot pulses, then a check draws in |
+| Under 24 hours left | The countdown pill pulses gently |
+| Toasts | Spring up, and swipe away to dismiss |
+
+**Rules:**
+- Reduced motion turns all of it off (§11). Effects started from script check `matchMedia("(prefers-reduced-motion: reduce)")` themselves, because the global CSS rule doesn't reach them.
+- View transitions and scroll-driven animations are progressive enhancement: a browser without them simply skips the animation.
+- Every animation helper is a static import, because the app ships no lazy chunks (§14.2).
+- The confetti is hand-rolled CSS (`components/ui/ConfettiBurst.tsx`). `canvas-confetti`'s default instance builds a `blob:` worker, which CSP `worker-src 'self'` (§12.1) blocks.

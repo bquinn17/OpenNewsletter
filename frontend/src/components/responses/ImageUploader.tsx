@@ -381,7 +381,7 @@ export const ImageUploader = forwardRef<ImageUploaderHandle, Props>(function Ima
         <ul
           role="alert"
           aria-live="polite"
-          className="mt-2 space-y-1 text-xs font-semibold text-coral"
+          className="mt-2 space-y-1 text-xs font-semibold text-danger"
         >
           {fileErrors.map((message) => (
             <li key={message}>{message}</li>

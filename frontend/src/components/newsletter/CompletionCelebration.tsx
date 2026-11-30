@@ -54,7 +54,7 @@ export function CompletionCelebration({
   useEffect(() => {
     if (!allAnswered || hasCelebrated(groupId, cycleId)) return;
     markCelebrated(groupId, cycleId);
-    celebrate();
+    celebrate({ big: true });
     setOpen(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `celebrate` is a stable zustand setter.
   }, [allAnswered, groupId, cycleId]);

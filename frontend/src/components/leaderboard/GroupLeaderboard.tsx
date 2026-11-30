@@ -30,7 +30,7 @@ export function GroupLeaderboard({ groupId }: { groupId: string }) {
     return (
       <div className="space-y-3" aria-label="Loading the leaderboard">
         {[0, 1, 2].map((i) => (
-          <div key={i} className="h-28 animate-pulse rounded-3xl border border-line bg-white" />
+          <div key={i} className="skeleton h-28 rounded-3xl border border-line" />
         ))}
       </div>
     );
@@ -39,7 +39,7 @@ export function GroupLeaderboard({ groupId }: { groupId: string }) {
   if (leaderboard.isError || group.isError || !leaderboard.data || !group.data) {
     return (
       <div className="py-6 text-center">
-        <p className="text-sm text-coral">Couldn&apos;t load the leaderboard.</p>
+        <p className="text-sm text-danger">Couldn&apos;t load the leaderboard.</p>
         <Button
           className="mt-3"
           size="sm"

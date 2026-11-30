@@ -210,7 +210,7 @@ export function GiphyPicker({ anchorRef, onPick, onClose }: Props) {
           }}
           placeholder="Search GIPHY"
           disabled={rateLimited}
-          className="min-w-0 flex-1 rounded-full border border-line bg-cream px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-coral/30"
+          className="min-w-0 flex-1 rounded-full border border-line bg-cream px-3 py-2 text-sm focus:ring-2 focus:ring-coral/30"
         />
         <button
           type="button"
@@ -273,7 +273,11 @@ export function GiphyPicker({ anchorRef, onPick, onClose }: Props) {
         {state.kind === "error" && (
           <div className="pt-10 text-center text-sm text-inkmuted">
             <p>Couldn&apos;t reach GIPHY</p>
-            <button type="button" onClick={submitSearch} className="mt-2 font-semibold text-grape">
+            <button
+              type="button"
+              onClick={submitSearch}
+              className="mt-2 font-semibold text-grape-ink"
+            >
               Retry
             </button>
           </div>

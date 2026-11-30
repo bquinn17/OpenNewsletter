@@ -7,6 +7,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import clsx from "clsx";
+import { Plus } from "lucide-react";
 import { useDismissableMenu } from "../ui/useDismissableMenu";
 
 export type AttachMenuItem = {
@@ -82,11 +83,16 @@ export const AttachMenu = forwardRef<AttachMenuHandle, Props>(function AttachMen
         aria-expanded={open}
         aria-label={ariaLabel}
         title={ariaLabel}
-        className={clsx(
-          "flex h-10 min-w-[2.5rem] items-center justify-center gap-1.5 rounded-full bg-grape px-2.5 text-lg font-bold text-white",
-        )}
+        className="flex h-10 min-w-[2.5rem] items-center justify-center gap-1.5 rounded-full bg-grape px-2.5 text-white motion-safe:active:scale-[.97]"
       >
-        <span aria-hidden="true">{open ? "×" : "+"}</span>
+        {/* The plus turns into a close cross while the menu is open. */}
+        <Plus
+          aria-hidden
+          className={clsx(
+            "h-5 w-5 motion-safe:transition-transform motion-safe:duration-base motion-safe:ease-smooth",
+            open && "rotate-45",
+          )}
+        />
         {showLabel && !open && <span className="hidden text-sm font-semibold sm:inline">Add</span>}
       </button>
 

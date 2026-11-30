@@ -1,40 +1,34 @@
 import { Link, Navigate, useParams } from "react-router-dom";
-import { useState } from "react";
+import { ChevronsDownUp, ChevronsUpDown, Trophy } from "lucide-react";
+import { useMemo, useState } from "react";
 import { ApiError } from "../api/client";
 import { useCycleCadence, useMembership, useNewsletter, useNewsletters } from "../api/queries";
 import { PageHeader } from "../components/layout/PageHeader";
 import { PageErrorState } from "../components/layout/PageErrorState";
 import { Pill } from "../components/ui/Pill";
-import { AnswerCard } from "../components/newsletter/AnswerCard";
 import { CompletionCelebration } from "../components/newsletter/CompletionCelebration";
-import { PollWidget } from "../components/newsletter/PollWidget";
-import { QuestionPrompt } from "../components/newsletter/QuestionPrompt";
+import { OpenQuestionRow } from "../components/newsletter/OpenQuestionRow";
+import { PublishedQuestion } from "../components/newsletter/PublishedQuestion";
+import { QuestionProgress } from "../components/newsletter/QuestionProgress";
+import { useElementHeight } from "../components/newsletter/useElementHeight";
 import { GiphyLookupProvider } from "../giphy/GiphyLookupProvider";
 import { cadenceNoun, editionLabel, formatInZone, shortCountdown } from "../utils/dates";
-import { referencedGiphyIds, stripMediaTokens } from "../utils/markdown";
+import { referencedGiphyIds } from "../utils/markdown";
 import { allQuestionsAnswered, isQuestionAnswered } from "../utils/responseProgress";
 import type { components } from "../types/api";
+
+/**
+ * How far below the pinned prompts the reading line sits, so a question's progress segment starts
+ * filling as the question fills the screen rather than only once its prompt pins.
+ */
+const READING_LINE_OFFSET_PX = 120;
 
 type S = components["schemas"];
 type OpenDetail = Extract<S["NewsletterDetailResponse"], { status: "open" }>;
 type PublishedDetail = Extract<S["NewsletterDetailResponse"], { status: "published" }>;
 
-const PREVIEW_MAX_CHARS = 140;
-
-function draftPreview(question: S["OpenQuestionResponse"]): string | null {
-  const myResponse = question.myResponse;
-  if (!myResponse) return null;
-  if (question.kind === "poll") {
-    const option = question.pollOptions?.find((o) => o.optionId === myResponse.pollOptionId);
-    return option ? option.label : null;
-  }
-  if (!myResponse.body) return null;
-  const stripped = stripMediaTokens(myResponse.body);
-  if (!stripped) return null;
-  return stripped.length > PREVIEW_MAX_CHARS
-    ? `${stripped.slice(0, PREVIEW_MAX_CHARS).trimEnd()}…`
-    : stripped;
-}
+/** Answers on the page rise in one after another, capped at the first 8 (`docs/design/frontend.md` §19). */
+const RISE_CAP = 8;
 
 /** Every `giphy:` id across a published edition's answers and comments, for one batched lookup (`docs/design/frontend.md` §18.3). */
 function pageGiphyIds(questions: S["PublishedQuestionResponse"][]): string[] {
@@ -49,12 +43,6 @@ function pageGiphyIds(questions: S["PublishedQuestionResponse"][]): string[] {
     }
   }
   return [...ids];
-}
-
-// Every non-empty answer publishes at close, so a row says whether there's an answer, not
-// whether it's published (`docs/design/frontend.md` §7.2).
-function statusLabel(question: S["OpenQuestionResponse"]): "Not started" | "Answered" {
-  return isQuestionAnswered(question) ? "Answered" : "Not started";
 }
 
 export function NewsletterPage() {
@@ -117,7 +105,7 @@ function LoadingShell() {
       <PageHeader title="Loading…" eyebrow="Edition" back="/" />
       <div className="space-y-3 px-5 pt-6">
         {[0, 1, 2].map((i) => (
-          <div key={i} className="h-32 animate-pulse rounded-3xl border border-line bg-white" />
+          <div key={i} className="skeleton h-32 rounded-3xl border border-line" />
         ))}
       </div>
     </div>
@@ -185,7 +173,7 @@ function OpenLayout({
 
       <div className="px-5 pt-5">
         <div className="rounded-3xl border border-coral/40 bg-coral/10 p-4">
-          <div className="text-xs font-bold uppercase tracking-widest text-coral">
+          <div className="text-xs font-bold uppercase tracking-widest text-coral-ink">
             Open for responses
           </div>
           <div className="mt-1 font-semibold">
@@ -208,53 +196,15 @@ function OpenLayout({
 
       <div className="mt-5 space-y-3 px-5">
         {sorted.map((q) => (
-          <QuestionRow key={q.questionId} q={q} groupId={groupId} cycleId={data.cycleId} />
+          <OpenQuestionRow
+            key={q.questionId}
+            question={q}
+            groupId={groupId}
+            cycleId={data.cycleId}
+          />
         ))}
       </div>
     </div>
-  );
-}
-
-function QuestionRow({
-  q,
-  groupId,
-  cycleId,
-}: {
-  q: S["OpenQuestionResponse"];
-  groupId: string;
-  cycleId: string;
-}) {
-  const status = statusLabel(q);
-  const preview = draftPreview(q);
-  const meta =
-    status === "Answered"
-      ? { iconBg: "bg-mint/15 text-mint", icon: "✓" }
-      : { iconBg: "bg-cream text-inkmuted", icon: "○" };
-
-  return (
-    <Link
-      to={`/g/${groupId}/n/${cycleId}/respond/${q.questionId}`}
-      className="flex w-full items-start gap-4 rounded-3xl border border-line bg-white p-5 text-left shadow-soft"
-    >
-      <div
-        className={`h-9 w-9 rounded-2xl ${meta.iconBg} grid flex-shrink-0 place-items-center font-bold`}
-      >
-        {meta.icon}
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="text-xs font-bold uppercase tracking-widest text-coral">{status}</div>
-        <QuestionPrompt
-          prompt={q.prompt}
-          kind={q.kind}
-          askedBy={q.askedBy}
-          isAnonymous={q.isAnonymous}
-          isStanding={q.isStanding}
-          className="mt-0.5"
-        />
-        {preview && <div className="mt-1 text-sm text-inkmuted">{preview}</div>}
-      </div>
-      <span className="text-grape">→</span>
-    </Link>
   );
 }
 
@@ -286,100 +236,103 @@ function PublishedLayout({
     timezone,
     frequency,
   );
-  const sorted = [...data.questions].sort((a, b) => a.displayOrder - b.displayOrder);
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
-  // Client-derived display data (`docs/design/frontend.md` §14a) — the
-  // server never sends a total, so sum every answer's reaction groups here.
-  const reactionTotal = sorted.reduce(
-    (sum, q) =>
-      sum +
-      (q.kind === "text" ? (q.answers ?? []) : []).reduce(
-        (qSum, a) => qSum + a.reactionGroups.reduce((aSum, g) => aSum + g.count, 0),
-        0,
-      ),
-    0,
+  const sorted = useMemo(
+    () => [...data.questions].sort((a, b) => a.displayOrder - b.displayOrder),
+    [data.questions],
   );
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  // The progress bar sticks under the header and the question prompts under both, at their
+  // measured heights, so nothing overlaps or leaves a gap whatever the header's content.
+  const [headerRef, headerHeight] = useElementHeight<HTMLDivElement>();
+  const [progressRef, progressHeight] = useElementHeight<HTMLElement>();
+  const promptTop = headerHeight + progressHeight;
+
+  const riseIndexByResponseId = useMemo(() => {
+    const map = new Map<string, number>();
+    sorted
+      .flatMap((q) => (q.kind === "text" ? (q.answers ?? []) : []))
+      .slice(0, RISE_CAP)
+      .forEach((a, i) => map.set(a.responseId, i));
+    return map;
+  }, [sorted]);
+
+  const allCollapsed = sorted.length > 0 && sorted.every((q) => collapsed[q.questionId]);
+
+  function toggleAll() {
+    const next = !allCollapsed;
+    setCollapsed(Object.fromEntries(sorted.map((q) => [q.questionId, next])));
+  }
 
   return (
     <GiphyLookupProvider ids={pageGiphyIds(sorted)}>
       <div className="pb-12">
+        {/* The header carries the label, the publish date and the leaderboard link, and the
+          question progress bar sticks under it (`docs/design/frontend.md` §7.2). */}
         <PageHeader
-          eyebrow={`${groupName} · editions`}
-          title={title}
+          ref={headerRef}
+          eyebrow={
+            frequency === "weekly"
+              ? `${groupName} · published`
+              : `${groupName} · published ${formatInZone(data.publishedAt, timezone, { month: "short", day: "numeric" })}`
+          }
+          title={
+            // Shares a `view-transition-name` with the Home row's date tile it morphed from
+            // (`docs/design/frontend.md` §19), keyed by cycle like `EditionRow`.
+            <h1 style={{ viewTransitionName: `edition-${data.cycleId}` }} className="truncate">
+              {title}
+            </h1>
+          }
           back="/"
-          rightSlot={<Pill tone="ink">Published</Pill>}
+          rightSlot={
+            <Link
+              to="/?tab=leaderboard"
+              aria-label="Group leaderboard"
+              title="Group leaderboard"
+              className="grid h-9 w-9 place-items-center rounded-full border border-line bg-white text-grape-ink"
+            >
+              <Trophy aria-hidden className="h-4 w-4" />
+            </Link>
+          }
           phase="published"
         />
 
-        <div className="flex items-center justify-between px-5 pt-5 text-sm text-inkmuted">
-          <span>Published {formatInZone(data.publishedAt, timezone)}</span>
-          {reactionTotal > 0 && (
-            <span>
-              {reactionTotal} reaction{reactionTotal === 1 ? "" : "s"}
-            </span>
-          )}
-        </div>
+        <QuestionProgress
+          questions={sorted.map((q) => ({ questionId: q.questionId, prompt: q.prompt }))}
+          navRef={progressRef}
+          stickyTopPx={headerHeight}
+          readingLinePx={promptTop + READING_LINE_OFFSET_PX}
+          trailing={
+            <button
+              type="button"
+              onClick={toggleAll}
+              className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-1.5 text-xs font-semibold text-grape-ink"
+            >
+              {allCollapsed ? (
+                <ChevronsUpDown aria-hidden className="h-4 w-4" />
+              ) : (
+                <ChevronsDownUp aria-hidden className="h-4 w-4" />
+              )}
+              {allCollapsed ? "Expand all" : "Collapse all"}
+            </button>
+          }
+        />
 
-        <div className="px-5 pt-2">
-          <Link
-            to="/?tab=leaderboard"
-            className="inline-flex items-center gap-1 text-sm font-semibold text-grape"
-          >
-            🏆 Group leaderboard
-          </Link>
-        </div>
-
-        {sorted.map((q) => {
-          const isExpanded = !collapsed[q.questionId];
-          return (
-            <section key={q.questionId} className="mt-6 px-5">
-              <button
-                type="button"
-                aria-expanded={isExpanded}
-                onClick={() =>
-                  setCollapsed((prev) => ({ ...prev, [q.questionId]: !prev[q.questionId] }))
-                }
-                className="flex w-full items-start justify-between gap-3 text-left"
-              >
-                <QuestionPrompt
-                  prompt={q.prompt}
-                  kind={q.kind}
-                  askedBy={q.askedBy}
-                  isAnonymous={q.isAnonymous}
-                  isStanding={q.isStanding}
-                />
-                <span className="mt-1 flex-shrink-0 text-inkmuted" aria-hidden>
-                  {isExpanded ? "−" : "+"}
-                </span>
-              </button>
-
-              {isExpanded &&
-                (q.kind === "text" ? (
-                  <div className="mt-3">
-                    {(q.answers ?? []).map((a) => (
-                      <AnswerCard
-                        key={a.responseId}
-                        answer={a}
-                        groupId={groupId}
-                        cycleId={data.cycleId}
-                        questionId={q.questionId}
-                        timezone={timezone}
-                      />
-                    ))}
-                    {(q.answers ?? []).length === 0 && (
-                      <div className="rounded-3xl border border-dashed border-line bg-white p-6 text-center text-sm text-inkmuted">
-                        Nobody answered this one. Maybe next {cadenceNoun(frequency)}.
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="mt-3">
-                    <PollWidget groupId={groupId} question={q} />
-                  </div>
-                ))}
-            </section>
-          );
-        })}
+        {sorted.map((q) => (
+          <PublishedQuestion
+            key={q.questionId}
+            question={q}
+            groupId={groupId}
+            cycleId={data.cycleId}
+            timezone={timezone}
+            collapsed={!!collapsed[q.questionId]}
+            onToggle={() =>
+              setCollapsed((prev) => ({ ...prev, [q.questionId]: !prev[q.questionId] }))
+            }
+            cadenceNoun={cadenceNoun(frequency)}
+            riseIndexByResponseId={riseIndexByResponseId}
+            stickyTopPx={promptTop}
+          />
+        ))}
 
         <div className="mt-12 px-5 text-center text-sm text-inkmuted">
           <div className="mb-1 font-display text-2xl text-ink">
@@ -389,7 +342,7 @@ function PublishedLayout({
           </div>
           <p>
             The next edition opens soon.{" "}
-            <Link to={`/g/${groupId}/upcoming`} className="font-semibold text-grape">
+            <Link to={`/g/${groupId}/upcoming`} className="font-semibold text-grape-ink">
               Suggest a question
             </Link>{" "}
             anytime.

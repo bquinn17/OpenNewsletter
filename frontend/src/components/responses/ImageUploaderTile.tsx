@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { X } from "lucide-react";
 import type { components } from "../../types/api";
 import { thumbSize } from "../../utils/media";
 import { Spinner } from "../ui/Spinner";
@@ -36,9 +37,9 @@ export function ImageUploaderTile({ image, row, removing, onRemove, onRetry }: P
           >
             {image.status === "failed" ? (
               <>
-                <span className="text-coral">{image.error}</span>
+                <span className="text-danger">{image.error}</span>
                 {image.file && (
-                  <button type="button" onClick={onRetry} className="font-semibold text-grape">
+                  <button type="button" onClick={onRetry} className="font-semibold text-grape-ink">
                     Retry
                   </button>
                 )}
@@ -62,7 +63,7 @@ export function ImageUploaderTile({ image, row, removing, onRemove, onRetry }: P
           aria-label={`Remove image ${image.file?.name ?? image.imageId}`}
           className="absolute -right-2 -top-2 grid h-6 w-6 place-items-center rounded-full bg-ink text-xs font-bold text-cream disabled:opacity-50"
         >
-          ×
+          <X aria-hidden className="h-3.5 w-3.5" />
         </button>
       </div>
     </li>
