@@ -262,6 +262,7 @@ These apply regardless of language.
   - **Why** — link the relevant `docs/design/` page, and the issue it closes (`Closes #N`, so merging closes it)
   - **How tested** — local commands run, screenshots if UI
   - **Risks / follow-ups**
+- **Screenshots and other media** go on the `pr-media` pre-release, never in a branch or a commit. Name each file `pr<N>-<name>`, after the PR that shows it, so names don't collide: `gh release upload pr-media pr42-home.png`. Then embed it from `https://github.com/bquinn17/OpenNewsletter/releases/download/pr-media/pr42-home.png`. The number exists only once the PR does, so open the PR first, then upload and add the images with `gh pr edit`. The API can't attach images to a PR the way the web editor does, and the pre-release keeps media out of every clone.
 - Keep PRs small. A PR > 600 lines of diff is a smell; consider splitting.
 - The PR author runs the test commands locally before requesting review. CI is the safety net, not the first signal.
 
