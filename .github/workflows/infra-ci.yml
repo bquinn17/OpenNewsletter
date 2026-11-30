@@ -5,7 +5,8 @@
 # credentials needed — Lambda assets fall back to a stub when
 # backend/target/lambda/*/bootstrap is missing, see lambda_assets.py). On a
 # pull request, and only once the repo variable AWS_DIFF_ROLE_ARN is set, a
-# second job also posts a read-only `cdk diff` against dev as a PR comment.
+# second job also posts a read-only `cdk diff` against dev as a PR comment
+# (release PRs get a prod diff from release-preview.yml instead).
 name: infra-ci
 
 on:
@@ -69,7 +70,11 @@ jobs:
 
   diff:
     needs: ci
-    if: github.event_name == 'pull_request' && vars.AWS_DIFF_ROLE_ARN != ''
+    # Release PRs (base `release`) get a prod diff from release-preview.yml
+    # instead.
+    if: >-
+      github.event_name == 'pull_request' && github.base_ref != 'release'
+      && vars.AWS_DIFF_ROLE_ARN != ''
     runs-on: ubuntu-latest
     permissions:
       id-token: write
@@ -110,33 +115,11 @@ jobs:
           aws-region: us-east-1
 
       # The diff role can only read stack templates (ci_stack.py): this job
-      # runs the PR branch's code, so it gets no bootstrap role. No change set,
-      # since creating one needs the deploy role. CDK notes it couldn't assume
-      # the lookup role and falls back to these credentials; that's expected.
+      # runs the PR branch's code, so it gets no bootstrap role. CDK notes it
+      # couldn't assume the lookup role and falls back to these credentials;
+      # that's expected.
       - name: cdk diff against dev
-        run: |
-          npx --yes aws-cdk@2 diff --context env=dev --no-change-set --no-color > diff_output.txt 2>&1 || true
-          # The raw output isn't markdown (`[+]`, box-drawing tables, `${...}`),
-          # so it goes in a fenced block. A tilde fence can't collide with
-          # backticks in the output. Keep the body well under GitHub's 65536-char
-          # limit, cutting at a line boundary so the fence closes cleanly.
-          {
-            echo "### \`cdk diff\` against dev"
-            echo
-            echo "<details><summary>Show diff</summary>"
-            echo
-            echo '~~~~text'
-            if [ "$(wc -c < diff_output.txt)" -gt 60000 ]; then
-              head -c 60000 diff_output.txt | sed '$d'
-              echo '... (truncated; full output is in the job log)'
-            else
-              cat diff_output.txt
-            fi
-            echo '~~~~'
-            echo
-            echo "</details>"
-          } > diff_comment.md
-          cat diff_output.txt
+        run: ../scripts/cdk_diff_comment.sh dev diff_comment.md
 
       - uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
         with:

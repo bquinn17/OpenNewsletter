@@ -1,12 +1,13 @@
 # Trigger: every push to the `release` branch.
 # Purpose: deploy a commit that has already deployed to dev to prod, then
 # publish the prod frontend to the prod Pages repo
-# (docs/development/testing-and-ci.md §6.4). Pushing `release` is the manual
-# gate: `git push origin main:release`. Only the owner may update the branch
-# (a repo ruleset), and the `production` environment only deploys from it.
+# (docs/development/testing-and-ci.md §6.4). The manual gate is merging a
+# release PR from `main` into `release` with a merge commit (D6); release-
+# preview.yml posts its prod diff. Only the owner may update the branch (a repo
+# ruleset), and the `production` environment only deploys from it.
 # The Lambdas are not rebuilt: this deploys the exact artifact that deploy.yml's
-# dev job built and deployed for the same SHA, so what reaches prod is what ran
-# in dev. Backend before frontend, always from one SHA: API changes are
+# dev job built and deployed for the released main commit, so what reaches
+# prod is what ran in dev. Backend before frontend, always from one SHA: API changes are
 # expand → contract (docs/development/coding-standards.md §8).
 # Inert until the repo variable DEPLOY_ENABLED is "true". AWS access is GitHub
 # OIDC into CiStack's GithubDeployRole (infra/opennewsletter/ci_stack.py) — no
@@ -58,25 +59,54 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      # `release` only ever moves to a commit already on main. "behind" or
-      # "identical" means this SHA is in main's history.
-      - name: Check the commit is on main
+      # The main commit this push releases. A release PR's merge commit has
+      # release's previous tip as its first parent and main's commit as its
+      # second, and its tree must be that main commit's exactly, so prod ships
+      # what dev ran. A direct `git push origin main:release` (the first
+      # release, or break-glass) pushes a main commit itself. "behind" or
+      # "identical" means a SHA is in main's history.
+      - name: Resolve the main commit being released
+        id: target
         run: |
-          status="$(gh api "repos/$GH_REPO/compare/main...$GITHUB_SHA" --jq .status)"
-          if [ "$status" != "behind" ] && [ "$status" != "identical" ]; then
-            echo "::error::$GITHUB_SHA is not on main (compare: $status). Release with: git push origin main:release"
-            exit 1
+          on_main() {
+            status="$(gh api "repos/$GH_REPO/compare/main...$1" --jq .status)"
+            [ "$status" = behind ] || [ "$status" = identical ]
+          }
+          if on_main "$GITHUB_SHA"; then
+            sha="$GITHUB_SHA"
+          else
+            parents="$(gh api "repos/$GH_REPO/commits/$GITHUB_SHA" --jq '[.parents[].sha] | join(" ")')"
+            read -r -a parent <<< "$parents"
+            if [ "${#parent[@]}" -ne 2 ]; then
+              echo "::error::$GITHUB_SHA is neither on main nor a merge commit. Merge the release PR with a merge commit (not squash or rebase)."
+              exit 1
+            fi
+            sha="${parent[1]}"
+            if ! on_main "$sha"; then
+              echo "::error::$GITHUB_SHA merges $sha, which is not on main. Release PRs must come from main."
+              exit 1
+            fi
+            merge_tree="$(gh api "repos/$GH_REPO/git/commits/$GITHUB_SHA" --jq .tree.sha)"
+            main_tree="$(gh api "repos/$GH_REPO/git/commits/$sha" --jq .tree.sha)"
+            if [ "$merge_tree" != "$main_tree" ]; then
+              echo "::error::$GITHUB_SHA's tree differs from $sha's, so it isn't exactly what dev ran."
+              exit 1
+            fi
           fi
+          echo "Releasing main commit $sha."
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
       # Prod only gets a SHA that deployed to dev. A release pushed right
       # after a merge waits here for that merge's dev deploy to finish.
       - name: Wait for dev's deploy of this commit
         id: dev
+        env:
+          SHA: ${{ steps.target.outputs.sha }}
         run: |
           run_id="$(gh run list --workflow deploy.yml --event push --branch main \
-            --commit "$GITHUB_SHA" --json databaseId --jq '.[0].databaseId')"
+            --commit "$SHA" --json databaseId --jq '.[0].databaseId')"
           if [ -z "$run_id" ]; then
-            echo "::error::No dev deploy ran for $GITHUB_SHA. Release a commit that was main's tip after a push."
+            echo "::error::No dev deploy ran for $SHA. Release a commit that was main's tip after a push."
             exit 1
           fi
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
@@ -87,15 +117,19 @@ jobs:
               success) exit 0 ;;
               "") sleep 30 ;;
               *)
-                echo "::error::dev's deploy of $GITHUB_SHA (run $run_id) ended in '$conclusion'."
+                echo "::error::dev's deploy of $SHA (run $run_id) ended in '$conclusion'."
                 exit 1
                 ;;
             esac
           done
-          echo "::error::Timed out waiting for dev's deploy of $GITHUB_SHA (run $run_id)."
+          echo "::error::Timed out waiting for dev's deploy of $SHA (run $run_id)."
           exit 1
 
+      # The same tree as the release commit (checked above); checked out by its
+      # main SHA so every SHA below names the commit dev deployed.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.target.outputs.sha }}
 
       # The Pages repo and its key are checked here, before any deploy, so a
       # missing one can't leave prod's backend ahead of its frontend.
@@ -202,7 +236,7 @@ jobs:
           VITE_REDIRECT_URI: ${{ secrets.VITE_REDIRECT_URI }}
           VITE_ENV: prod
           VITE_USE_MOCKS: "false"
-          VITE_BUILD_SHA: ${{ github.sha }}
+          VITE_BUILD_SHA: ${{ steps.target.outputs.sha }}
           # A GIPHY beta key is public by design (`docs/design/frontend.md` §9.3), so it's a repo
           # variable, not a secret. Unset is fine too — the GIF picker just hides.
           VITE_GIPHY_API_KEY: ${{ vars.VITE_GIPHY_API_KEY }}
